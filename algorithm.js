@@ -71,83 +71,152 @@ class DijkstraAlgorithm {
   }
 
   /**
-   * Find K-shortest simple paths using Yen's algorithm variant
+   * Find K-shortest simple paths using Yen's algorithm
    * @param {string} source
    * @param {string} destination
    * @param {number} K - number of alternative paths
-   * @returns {Array<{ path, cost, distanceKm }>}
+   * @returns {Array<{ path, cost, distanceKm, label }>}
    */
-  findKShortestPaths(source, destination, K = 3) {
+  findKShortestPaths(source, destination, K = 5) {
+    // Store original adjacency list to restore after modifications
+    const originalAdj = JSON.parse(JSON.stringify(this.graph.adjacencyList));
+
     const results = [];
     const candidates = [];
 
-    // A: first shortest path
+    // A: first shortest path (use BFS-like approach for true shortest)
     const first = this.computeShortestPath(source, destination, true);
-    if (!first.reachable) return [];
+    if (!first.reachable || first.path.length === 0) return [];
     results.push({ ...first, label: 'Optimal' });
 
+    // Helper to restore adjacency list
+    const restoreAdj = () => {
+      this.graph.adjacencyList = JSON.parse(JSON.stringify(originalAdj));
+    };
+
+    // B: compute K-1 more shortest paths
     for (let k = 1; k < K; k++) {
       const prevPath = results[k - 1].path;
 
+      // For each node in the previous path (except the last), treat as spur node
       for (let i = 0; i < prevPath.length - 1; i++) {
         const spurNode = prevPath[i];
-        const rootPath = prevPath.slice(0, i + 1);
+        const rootPath = prevPath.slice(0, i + 1); // Nodes from source to spur (inclusive)
 
-        // Temporarily remove edges used by previous paths with same root
-        const removedEdges = [];
+        // --- Step 1: Remove edges that are part of previous paths with same root ---
+        // For each previously found path
         for (const p of results) {
-          if (p.path.length > i && p.path.slice(0, i + 1).join() === rootPath.join()) {
+          if (p.path.length > i + 1 &&
+              p.path.slice(0, i + 1).join() === rootPath.join()) {
+            // Remove the edge from spurNode to next node in this path
             const u = p.path[i];
             const v = p.path[i + 1];
-            // Mark as temporarily removed
-            const adj = this.graph.adjacencyList;
-            adj[u] = adj[u].filter(e => {
-              if (e.node === v) { removedEdges.push({ from: u, edge: e }); return false; }
-              return true;
+            this.graph.adjacencyList[u] = this.graph.adjacencyList[u].filter(
+              e => e.node !== v
+            );
+            this.graph.adjacencyList[v] = this.graph.adjacencyList[v].filter(
+              e => e.node !== u
+            );
+          }
+        }
+
+        // --- Step 2: Remove intermediate nodes in root path (keep spurNode) ---
+        for (let j = 0; j < rootPath.length - 1; j++) {
+          const nodeToRemove = rootPath[j];
+          if (nodeToRemove !== spurNode) {
+            // Remove this node completely
+            delete this.graph.adjacencyList[nodeToRemove];
+            // Also remove from other nodes' adjacency
+            Object.keys(this.graph.adjacencyList).forEach(n => {
+              this.graph.adjacencyList[n] = this.graph.adjacencyList[n].filter(
+                e => e.node !== nodeToRemove
+              );
             });
           }
         }
 
-        // Temporarily remove root path nodes (except spur node) from graph
-        const removedNodes = {};
-        for (const node of rootPath.slice(0, -1)) {
-          if (node !== spurNode) {
-            removedNodes[node] = this.graph.adjacencyList[node];
-            this.graph.adjacencyList[node] = [];
-          }
-        }
-
+        // --- Step 3: Find spur path from spurNode to destination ---
         const spurResult = this.computeShortestPath(spurNode, destination, true);
 
-        // Restore edges and nodes
-        for (const { from, edge } of removedEdges) {
-          this.graph.adjacencyList[from].push(edge);
-        }
-        for (const [node, edges] of Object.entries(removedNodes)) {
-          this.graph.adjacencyList[node] = edges;
-        }
+        // Restore adjacency list for next iteration
+        restoreAdj();
 
+        // --- Step 4: If spur path exists, combine with root path ---
         if (spurResult.reachable && spurResult.path.length > 0) {
+          // Root path without the last node (spurNode), then full spur path
           const totalPath = [...rootPath.slice(0, -1), ...spurResult.path];
-          const totalCost = spurResult.cost + (results[0].cost * (i / Math.max(prevPath.length - 1, 1)));
-          const candidate = { path: totalPath, cost: totalCost, distanceKm: this._calculateDistance(totalPath), label: `Alternatif ${k}` };
 
-          // Check for duplicates
+          // Calculate total cost along the path
+          const totalCost = this._calculatePathCost(totalPath);
+
+          // Skip duplicates
           const isDuplicate = results.some(r => r.path.join() === totalPath.join()) ||
-            candidates.some(c => c.path.join() === totalPath.join());
+                              candidates.some(c => c.path.join() === totalPath.join());
 
           if (!isDuplicate) {
-            candidates.push(candidate);
+            candidates.push({
+              path: totalPath,
+              cost: totalCost,
+              distanceKm: this._calculateDistance(totalPath),
+              label: `Alternatif ${k}`
+            });
           }
         }
       }
 
+      // --- Select best candidate as next shortest path ---
       if (candidates.length === 0) break;
+
+      // Sort by cost and pick the cheapest
       candidates.sort((a, b) => a.cost - b.cost);
-      results.push(candidates.shift());
+
+      // Filter out any candidates that go through blocked edges
+      const safeCandidates = candidates.filter(c => !this._pathHasBlockedEdges(c.path));
+
+      if (safeCandidates.length > 0) {
+        results.push(safeCandidates[0]);
+        candidates = candidates.filter(c => c !== safeCandidates[0]);
+      } else if (candidates.length > 0) {
+        // If no safe candidates, use the least dangerous one
+        results.push(candidates[0]);
+        candidates = candidates.slice(1);
+      } else {
+        break;
+      }
     }
 
     return results;
+  }
+
+  /**
+   * Calculate total cost of a path
+   */
+  _calculatePathCost(path) {
+    let total = 0;
+    for (let i = 0; i < path.length - 1; i++) {
+      const edge = this._getEdge(path[i], path[i + 1]);
+      if (edge) total += edge.weight;
+    }
+    return total;
+  }
+
+  /**
+   * Get edge between two nodes
+   */
+  _getEdge(from, to) {
+    const edges = this.graph.adjacencyList[from] || [];
+    return edges.find(e => e.node === to);
+  }
+
+  /**
+   * Check if a path has any blocked edges
+   */
+  _pathHasBlockedEdges(path) {
+    for (let i = 0; i < path.length - 1; i++) {
+      const edge = this._getEdge(path[i], path[i + 1]);
+      if (edge && edge.blocked) return true;
+    }
+    return false;
   }
 
   /**

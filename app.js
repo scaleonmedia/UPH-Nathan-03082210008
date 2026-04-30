@@ -501,7 +501,7 @@ const controller = {
     // Strategy 3: If destination is isolated, try relay through intermediate nodes
     const relayRoute = this._findRelayRoute(start, destination, destId);
     if (relayRoute) {
-      this._renderRelayRoute(relayRoute, start, destination);
+      this._renderDijkstraResult(relayRoute, start, destination);
       return;
     }
 
