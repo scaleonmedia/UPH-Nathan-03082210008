@@ -377,16 +377,159 @@ const controller = {
     routeInstr.innerHTML = "";
     routeInstr.style.display = "none";
 
+    // Always use ORS API for accurate road-following routes
     try {
-      // Use ORS API with avoidance polygons
-      const result = await this._orsRoute(start, destination);
+      const result = await this._orsRouteWithDangerAvoidance(start, destination);
       if (result) return;
     } catch (err) {
-      console.warn("ORS primary failed:", err.message);
+      console.warn("ORS failed:", err.message);
     }
 
-    // ORS failed - use graph-based Dijkstra
+    // Fallback: graph-based Dijkstra (will show straight lines between nodes)
     this._dijkstraRoute(start, destination, destId);
+  },
+
+  async _orsRouteWithDangerAvoidance(start, destination) {
+    const offset = 0.004; // ~400m radius avoidance for danger zones
+
+    // Build avoidance polygons from damage points with larger radius
+    const avoidPolygons = this.damagePoints.map(dp => {
+      // Create a circular-ish polygon around damage point
+      const coords = [];
+      const radius = offset;
+      for (let i = 0; i <= 16; i++) {
+        const angle = (i / 16) * 2 * Math.PI;
+        coords.push([
+          dp.longitude + radius * Math.cos(angle),
+          dp.latitude + radius * Math.sin(angle)
+        ]);
+      }
+      coords.push(coords[0]); // Close the polygon
+      return coords;
+    });
+
+    // Try multiple profiles for alternative routes
+    const profiles = [
+      { name: 'driving-car', penalty: 1 },
+      { name: 'driving-hgv', penalty: 1.5 },
+    ];
+
+    let bestResult = null;
+    let bestStatus = null;
+    let bestData = null;
+
+    for (const profile of profiles) {
+      const body = {
+        coordinates: [
+          [start.longitude, start.latitude],
+          [destination.longitude, destination.latitude]
+        ],
+        instructions: true,
+        format: "geojson",
+      };
+
+      // Add avoidance polygons
+      if (avoidPolygons.length > 0) {
+        body.options = {
+          avoid_polygons: {
+            type: "MultiPolygon",
+            coordinates: avoidPolygons.map(p => [p])
+          }
+        };
+      }
+
+      try {
+        const resp = await fetch(`https://api.openrouteservice.org/v2/directions/${profile.name}/geojson`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": this.ORS_TOKEN,
+          },
+          body: JSON.stringify(body)
+        });
+
+        if (!resp.ok) {
+          const errText = await resp.text();
+          if (errText.includes("2010") || errText.includes("not found") || errText.includes("Unable")) {
+            continue; // Try next profile
+          }
+          throw new Error("ORS API: " + resp.status);
+        }
+
+        const data = await resp.json();
+        const routeCoords = data.features[0].geometry.coordinates;
+        const passesDamage = this._checkRouteThroughDamage(routeCoords);
+
+        if (!passesDamage) {
+          // Found a safe route!
+          this._drawORSRoute(data, start, destination, "safe");
+          return true;
+        }
+
+        // Keep track of best emergency route
+        if (!bestResult || data.features[0].properties.summary.distance < bestResult) {
+          bestResult = data.features[0].properties.summary.distance;
+          bestData = data;
+          bestStatus = "emergency";
+        }
+      } catch (err) {
+        console.warn(`Profile ${profile.name} failed:`, err.message);
+        continue;
+      }
+    }
+
+    // Try with alternative weights (avoid features)
+    if (!bestData) {
+      for (const avoidFeature of ['tollways', 'ferries']) {
+        const body = {
+          coordinates: [
+            [start.longitude, start.latitude],
+            [destination.longitude, destination.latitude]
+          ],
+          instructions: true,
+          format: "geojson",
+          options: {
+            avoid_features: [avoidFeature]
+          }
+        };
+
+        try {
+          const resp = await fetch("https://api.openrouteservice.org/v2/directions/driving-car/geojson", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": this.ORS_TOKEN,
+            },
+            body: JSON.stringify(body)
+          });
+
+          if (resp.ok) {
+            const data = await resp.json();
+            const routeCoords = data.features[0].geometry.coordinates;
+            const passesDamage = this._checkRouteThroughDamage(routeCoords);
+
+            if (!passesDamage) {
+              this._drawORSRoute(data, start, destination, "safe");
+              return true;
+            }
+
+            if (!bestResult || data.features[0].properties.summary.distance < bestResult) {
+              bestResult = data.features[0].properties.summary.distance;
+              bestData = data;
+              bestStatus = "emergency";
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    // If we have an emergency route, show it
+    if (bestData) {
+      this._drawORSRoute(bestData, start, destination, bestStatus);
+      return true;
+    }
+
+    throw new Error("No route found");
   },
 
   async _orsRoute(start, destination) {
@@ -470,7 +613,7 @@ const controller = {
   },
 
   _checkRouteThroughDamage(coords) {
-    const threshold = 0.004; // degrees
+    const threshold = 0.005; // ~550m threshold
     for (const [lng, lat] of coords) {
       for (const dp of this.damagePoints) {
         const d = Math.sqrt((lng - dp.longitude) ** 2 + (lat - dp.latitude) ** 2);
