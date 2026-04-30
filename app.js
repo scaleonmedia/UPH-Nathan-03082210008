@@ -28,7 +28,7 @@ const controller = {
   // INITIALIZATION
   // ============================================================
   async init() {
-    console.log("🚀 Starting SIM Logistik Bencana Sumut...");
+    console.log("▶️ Starting SIM Logistik Bencana Sumut...");
 
     // Check for remembered session
     const savedRole = localStorage.getItem("current_role");
@@ -48,7 +48,7 @@ const controller = {
       this.applyPermissions(savedRole);
     }
 
-    console.log("✅ Application ready");
+    console.log("[APP] Application ready");
   },
 
   initMap() {
@@ -150,9 +150,9 @@ const controller = {
       );
 
       this.saveToLocalStorage();
-      console.log(`✅ Data loaded: ${Object.keys(this.sites).length} sites, ${this.edges.length} edges`);
+      console.log(`[DATA] Loaded: ${Object.keys(this.sites).length} sites, ${this.edges.length} edges`);
     } catch (err) {
-      console.error("❌ DB load failed, using localStorage:", err);
+      console.error("[ERROR] DB load failed, using localStorage:", err);
       this.loadFromLocalStorage();
     }
   },
@@ -243,7 +243,7 @@ const controller = {
       await client.from("damage_points").insert(dmgPayload);
     }
 
-    console.log("✅ Synced to Supabase");
+    console.log("[SYNC] Synced to Supabase");
   },
 
   // ============================================================
@@ -649,9 +649,9 @@ const controller = {
     const durMin = Math.round(summary.duration / 60);
 
     const statusConfig = {
-      safe: { icon: "✅", label: "RUTE AMAN", cls: "badge-safe" },
-      relay: { icon: "🔄", label: "RUTE RELAY", cls: "badge-relay" },
-      emergency: { icon: "⚠️", label: "RUTE DARURAT", cls: "badge-danger" },
+      safe: { icon: '<i class="fas fa-check-circle"></i>', label: "RUTE AMAN", cls: "badge-safe" },
+      relay: { icon: '<i class="fas fa-arrows-rotate"></i>', label: "RUTE RELAY", cls: "badge-relay" },
+      emergency: { icon: '<i class="fas fa-triangle-exclamation"></i>', label: "RUTE DARURAT", cls: "badge-danger" },
     };
     const sc = statusConfig[status] || statusConfig.safe;
 
@@ -661,11 +661,11 @@ const controller = {
         <div class="route-detail">
           <span class="route-from-to">${start.siteName} → ${dest.siteName}</span>
           <div class="route-stats">
-            <span>🛣 ${distKm} km</span>
-            <span>⏱ ${durMin} menit</span>
+            <span><i class="fas fa-road"></i> ${distKm} km</span>
+            <span><i class="fas fa-clock"></i> ${durMin} menit</span>
           </div>
         </div>
-        ${isDanger ? `<div class="route-warning">⚠️ Jalur ini melewati area kerusakan. Gunakan dengan hati-hati.</div>` : ""}
+        ${isDanger ? `<div class="route-warning"><i class="fas fa-triangle-exclamation"></i> Jalur ini melewati area kerusakan. Gunakan dengan hati-hati.</div>` : ""}
       </div>
     `;
 
@@ -686,9 +686,9 @@ const controller = {
 
     const colors = { safe: "#22c55e", relay: "#f59e0b", emergency: "#ef4444" };
     const statusConfig = {
-      safe: { icon: "✅", label: "AMAN", cls: "badge-safe" },
-      relay: { icon: "🔄", label: "RELAY", cls: "badge-relay" },
-      emergency: { icon: "⚠️", label: "DARURAT", cls: "badge-danger" },
+      safe: { icon: '<i class="fas fa-check-circle"></i>', label: "AMAN", cls: "badge-safe" },
+      relay: { icon: '<i class="fas fa-arrows-rotate"></i>', label: "RELAY", cls: "badge-relay" },
+      emergency: { icon: '<i class="fas fa-triangle-exclamation"></i>', label: "DARURAT", cls: "badge-danger" },
     };
 
     // Build route selection HTML
@@ -707,10 +707,10 @@ const controller = {
             <span class="route-option-profile">${route.profile}</span>
           </div>
           <div class="route-option-stats">
-            <span>🛣 ${distKm} km</span>
+            <span>▸ ${distKm} km</span>
             <span>⏱ ${durMin} menit</span>
           </div>
-          ${route.passesDamage ? '<small class="text-danger">⚠️ Melewati zona bahaya</small>' : '<small class="text-success">✅ Jalur aman</small>'}
+          ${route.passesDamage ? '<small class="text-danger"><i class="fas fa-triangle-exclamation"></i> Melewati zona bahaya</small>' : '<small class="text-success"><i class="fas fa-check-circle"></i> Jalur aman</small>'}
         </div>
       `;
     });
@@ -799,9 +799,9 @@ const controller = {
     const distKm = (route.distance / 1000).toFixed(1);
     const durMin = Math.round(route.duration / 60);
     const statusConfig = {
-      safe: { icon: "✅", label: "RUTE AMAN", cls: "badge-safe" },
-      relay: { icon: "🔄", label: "RUTE RELAY", cls: "badge-relay" },
-      emergency: { icon: "⚠️", label: "RUTE DARURAT", cls: "badge-danger" },
+      safe: { icon: '<i class="fas fa-check-circle"></i>', label: "RUTE AMAN", cls: "badge-safe" },
+      relay: { icon: '<i class="fas fa-arrows-rotate"></i>', label: "RUTE RELAY", cls: "badge-relay" },
+      emergency: { icon: '<i class="fas fa-triangle-exclamation"></i>', label: "RUTE DARURAT", cls: "badge-danger" },
     };
     const sc = statusConfig[route.status] || statusConfig.safe;
 
@@ -811,8 +811,8 @@ const controller = {
         <div class="route-detail">
           <span class="route-from-to">${start.siteName} → ${destination.siteName}</span>
           <div class="route-stats">
-            <span>🛣 ${distKm} km</span>
-            <span>⏱ ${durMin} menit</span>
+            <span><i class="fas fa-road"></i> ${distKm} km</span>
+            <span><i class="fas fa-clock"></i> ${durMin} menit</span>
           </div>
           <small class="route-profile-tag">${route.profile}</small>
         </div>
@@ -859,7 +859,7 @@ const controller = {
     if (!result.primary && result.status === "isolated") {
       document.getElementById("route-info").innerHTML = `
         <div class="route-result">
-          <div class="route-badge badge-danger">❌ TERISOLIR</div>
+          <div class="route-badge badge-danger"><i class="fas fa-times-circle"></i> TERISOLIR</div>
           <div class="route-detail">
             <span>Tidak dapat menjangkau ${dest.siteName}</span>
             <p class="route-warning mt-2">Semua jalur menuju tujuan terputus. Pertimbangkan jalur udara atau bantuan dari luar.</p>
@@ -872,9 +872,9 @@ const controller = {
     const pathNames = path.map(id => this.sites[id]?.siteName || id).join(" → ");
 
     const statusConfig = {
-      safe: { icon: "✅", label: "RUTE AMAN (Dijkstra)", cls: "badge-safe" },
-      relay: { icon: "🔄", label: "RUTE RELAY", cls: "badge-relay" },
-      emergency: { icon: "⚠️", label: "RUTE DARURAT", cls: "badge-danger" },
+      safe: { icon: '<i class="fas fa-check-circle"></i>', label: "RUTE AMAN (Dijkstra)", cls: "badge-safe" },
+      relay: { icon: '<i class="fas fa-arrows-rotate"></i>', label: "RUTE RELAY", cls: "badge-relay" },
+      emergency: { icon: '<i class="fas fa-triangle-exclamation"></i>', label: "RUTE DARURAT", cls: "badge-danger" },
     };
     const sc = statusConfig[result.status] || statusConfig.safe;
 
@@ -892,10 +892,10 @@ const controller = {
         <div class="route-badge ${sc.cls}">${sc.icon} ${sc.label}</div>
         <div class="route-detail">
           <span class="route-from-to">${start.siteName} → ${dest.siteName}</span>
-          <div class="route-path-nodes">📍 ${pathNames}</div>
+          <div class="route-path-nodes"><i class="fas fa-location-dot"></i> ${pathNames}</div>
           <div class="route-stats">
-            <span>🛣 ${distanceKm} km (estimasi)</span>
-            <span>🔢 ${path.length - 1} segmen</span>
+            <span><i class="fas fa-road"></i> ${distanceKm} km (estimasi)</span>
+            <span><i class="fas fa-list"></i> ${path.length - 1} segmen</span>
           </div>
         </div>
         ${relayHTML}
@@ -1045,7 +1045,7 @@ const controller = {
       });
     });
 
-    console.log("🔄 Risks recalculated. Blocked edges:", this.edges.filter(e => e.isBlocked).length);
+    console.log("[RISK] Recalculated. Blocked edges:", this.edges.filter(e => e.isBlocked).length);
   },
 
   // ============================================================
@@ -1223,7 +1223,7 @@ const controller = {
       const marker = L.marker([s.latitude, s.longitude], { icon: markerIcon }).addTo(this.map);
       marker.bindPopup(`
         <div style="font-family: 'Outfit', sans-serif; min-width: 160px;">
-          <strong style="font-size: 14px;">${isMain ? "🏢" : "🏕"} ${s.siteName}</strong><br>
+          <strong style="font-size: 14px;">${isMain ? '<i class="fas fa-building"></i>' : '<i class="fas fa-tent"></i>'} ${s.siteName}</strong><br>
           <small style="color: #666;">ID: ${s.siteId}</small><br>
           <small>Kapasitas: ${s.capacity} orang</small>
         </div>
@@ -1233,14 +1233,14 @@ const controller = {
 
   _createMainIcon() {
     return L.divIcon({
-      html: `<div style="background:#1e40af;color:white;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3);">🏢</div>`,
+      html: `<div style="background:#1e40af;color:white;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3);"><i class="fas fa-building"></i></div>`,
       iconSize: [36, 36], iconAnchor: [18, 18], className: ""
     });
   },
 
   _createSiteIcon() {
     return L.divIcon({
-      html: `<div style="background:#0891b2;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3);">🏕</div>`,
+      html: `<div style="background:#0891b2;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3);"><i class="fas fa-tent"></i></div>`,
       iconSize: [30, 30], iconAnchor: [15, 15], className: ""
     });
   },
@@ -1248,12 +1248,12 @@ const controller = {
   renderDamagePoints() {
     this.damagePoints.forEach(dp => {
       const dmgIcon = L.divIcon({
-        html: `<div style="background:#dc2626;color:white;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4);">🚧</div>`,
+        html: `<div style="background:#dc2626;color:white;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4);"><i class="fas fa-road-barrier"></i></div>`,
         iconSize: [28, 28], iconAnchor: [14, 14], className: ""
       });
 
       L.marker([dp.latitude, dp.longitude], { icon: dmgIcon }).addTo(this.map)
-        .bindPopup(`<strong>⛔ JALAN RUSAK</strong><br>${dp.street}<br><small>Klik ✅ di panel admin untuk hapus</small>`);
+        .bindPopup(`<strong><i class="fas fa-triangle-exclamation"></i> JALAN RUSAK</strong><br>${dp.street}<br><small>Klik <i class="fas fa-check-circle"></i> di panel admin untuk hapus</small>`);
 
       L.circle([dp.latitude, dp.longitude], {
         color: "#dc2626", weight: 1.5, fillColor: "#dc2626", fillOpacity: 0.12, radius: 3000
@@ -1305,7 +1305,7 @@ const controller = {
             <div class="stock-actions">
               <button onclick="controller.updateInventory('${safeId}', 'add')" class="btn-stock btn-add" title="Tambah">+</button>
               <button onclick="controller.updateInventory('${safeId}', 'reduce')" class="btn-stock btn-reduce" title="Kurangi">−</button>
-              <button onclick="controller.deleteInventory('${safeId}')" class="btn-stock btn-del" title="Hapus">🗑</button>
+              <button onclick="controller.deleteInventory('${safeId}')" class="btn-stock btn-del" title="Hapus"><i class="fas fa-trash"></i></button>
             </div>
           </td>
         </tr>`;
@@ -1346,7 +1346,7 @@ const controller = {
         <td><strong>${d.street}</strong></td>
         <td><small class="coord-text">${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}</small></td>
         <td>
-          <button class="btn-action btn-success-sm" onclick="controller.deleteDamage('${d.id}')">✅ Aman</button>
+          <button class="btn-action btn-success-sm" onclick="controller.deleteDamage('${d.id}')"><i class="fas fa-check-circle"></i> Aman</button>
         </td>
       </tr>`).join("");
   },
@@ -1399,7 +1399,12 @@ const controller = {
     const container = document.getElementById("toast-container");
     if (!container) return;
 
-    const icons = { success: "✅", error: "❌", warning: "⚠️", info: "ℹ️" };
+    const icons = {
+      success: '<i class="fas fa-check-circle"></i>',
+      error: '<i class="fas fa-times-circle"></i>',
+      warning: '<i class="fas fa-triangle-exclamation"></i>',
+      info: '<i class="fas fa-circle-info"></i>'
+    };
     const colors = {
       success: "#22c55e", error: "#ef4444", warning: "#f59e0b", info: "#3b82f6"
     };
