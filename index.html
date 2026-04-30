@@ -656,6 +656,194 @@
     }
     .leaflet-control-zoom a:hover { background: var(--primary) !important; color: white !important; }
     .leaflet-control-attribution { background: rgba(26,32,53,0.8) !important; color: var(--text3) !important; }
+
+    /* ===== RESPONSIVE ===== */
+    @media (max-width: 1200px) {
+      :root { --sidebar-w: 220px; }
+      .stats-row { grid-template-columns: repeat(2, 1fr); }
+      .grid-3 { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 992px) {
+      :root { --sidebar-w: 200px; }
+      .stats-row { grid-template-columns: repeat(2, 1fr); }
+      .grid-2 { grid-template-columns: 1fr; }
+      .grid-3 { grid-template-columns: 1fr; }
+      .topbar { padding: 0 16px; }
+      .tab-content { padding: 16px; }
+      .page-header { flex-direction: column; gap: 12px; }
+    }
+
+    @media (max-width: 768px) {
+      html, body { overflow: auto; }
+
+      /* Login */
+      #login-overlay { flex-direction: column; }
+      .login-visual { display: none; }
+      .login-form-panel {
+        width: 100%;
+        padding: 32px 24px;
+        justify-content: flex-start;
+        padding-top: 60px;
+      }
+      .login-visual-stats { gap: 20px; }
+      .login-stat-num { font-size: 22px; }
+
+      /* App Layout */
+      #app-layout { flex-direction: column; }
+      .sidebar {
+        width: 100%;
+        height: auto;
+        max-height: 50vh;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 1000;
+        transform: translateY(-100%);
+        transition: transform 0.3s ease;
+      }
+      .sidebar.sidebar-open { transform: translateY(0); }
+      .sidebar-header { padding: 12px 16px; }
+      .sidebar-nav { padding: 8px 12px; }
+      .sidebar-footer { padding: 8px 12px; }
+
+      /* Mobile menu toggle */
+      .mobile-menu-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--text);
+        font-size: 18px;
+        cursor: pointer;
+      }
+
+      /* Map Layout */
+      .map-layout { flex-direction: column; }
+      .map-sidebar {
+        width: 100%;
+        height: auto;
+        max-height: 40vh;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        position: relative;
+      }
+      .map-sidebar-body { padding: 12px; }
+      #map { height: 60vh; }
+      .map-legend { bottom: 10px; right: 10px; padding: 8px 10px; }
+
+      /* Stats */
+      .stats-row { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .stat-card { padding: 12px; }
+      .stat-value { font-size: 22px; }
+
+      /* Cards */
+      .card { padding: 16px; }
+      .card-header { flex-direction: column; gap: 8px; align-items: flex-start; }
+
+      /* Forms */
+      .field-row { grid-template-columns: 1fr; }
+      .tab-content { padding: 16px; }
+
+      /* Tables */
+      .data-table { display: block; overflow-x: auto; }
+      .tab-content { overflow-x: hidden; }
+
+      /* Topbar */
+      .topbar-title { font-size: 13px; }
+      .topbar { height: auto; padding: 10px 16px; flex-wrap: wrap; gap: 8px; }
+
+      /* Toast */
+      #toast-container { bottom: 16px; right: 16px; left: 16px; align-items: stretch; }
+      .toast-item { max-width: 100%; }
+
+      /* Route instructions */
+      #route-instructions { max-height: 200px; }
+
+      /* Gudang & Lapangan grids */
+      .tab-content#tab-gudang .stat-card,
+      .tab-content#tab-lapangan .card { margin-bottom: 12px; }
+    }
+
+    @media (max-width: 576px) {
+      .login-form-panel { padding: 24px 16px; padding-top: 48px; }
+      .login-heading { font-size: 22px; }
+      .stats-row { grid-template-columns: 1fr; }
+      .stat-card { padding: 14px; }
+      .map-sidebar { max-height: 50vh; }
+      #map { height: 50vh; }
+      .page-title { font-size: 18px; }
+      .topbar-title { font-size: 12px; }
+      .db-status-badge { font-size: 9px; padding: 2px 6px; }
+      .tab-content { padding: 12px; }
+      .btn-primary, .btn-danger, .btn-warning, .btn-success {
+        padding: 8px 14px;
+        font-size: 12px;
+      }
+      .sidebar-logo-title { font-size: 11px; }
+      .user-name { font-size: 11px; }
+
+      /* Grid adjustments for mobile */
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .tab-content#tab-lapangan > div[style*="grid-template-columns:1fr 1fr"] {
+        grid-template-columns: 1fr !important;
+      }
+
+      /* Inline grid styles in tabs */
+      .tab-content > div[style*="grid-template-columns:repeat(3,1fr)"] {
+        grid-template-columns: 1fr !important;
+      }
+      .tab-content > div[style*="grid-template-columns:1fr 1fr"] {
+        grid-template-columns: 1fr !important;
+      }
+
+      /* Route options scroll */
+      .route-options { max-height: 200px; overflow-y: auto; }
+
+      /* Instructions list */
+      .instructions-list { max-height: 150px; overflow-y: auto; }
+
+      /* Map legend responsive */
+      .map-legend { font-size: 10px; }
+      .legend-item { font-size: 10px; margin-bottom: 2px; }
+      .legend-dot { width: 8px; height: 8px; }
+
+      /* Nav buttons touch target */
+      .nav-btn { padding: 12px; min-height: 44px; }
+      .btn-sidebar-action, .btn-logout { padding: 12px; min-height: 44px; }
+
+      /* Toast on mobile */
+      .toast-item { padding: 10px 12px; font-size: 12px; }
+    }
+
+    @media (max-width: 400px) {
+      .login-form-panel { padding: 32px 12px; padding-top: 40px; }
+      .login-heading { font-size: 20px; }
+      .topbar-title { display: none; }
+      .topbar { justify-content: flex-end; }
+      .map-sidebar-title { font-size: 12px; }
+      .route-badge { font-size: 10px; padding: 3px 8px; }
+    }
+
+    /* Mobile menu button (hidden by default) */
+    .mobile-menu-btn { display: none; }
+
+    /* Overlay for mobile sidebar */
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 999;
+    }
+    .sidebar-overlay.active { display: block; }
   </style>
 </head>
 <body>
@@ -759,6 +947,9 @@
   </div>
 </div>
 
+<!-- Sidebar Overlay for mobile -->
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleMobileMenu()"></div>
+
 <!-- ==================== APP LAYOUT ==================== -->
 <div id="app-layout" class="hidden">
 
@@ -831,6 +1022,9 @@
   <!-- Main Content -->
   <main class="main-content">
     <div class="topbar">
+      <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
+        <i class="fas fa-bars"></i>
+      </button>
       <span class="topbar-title">Dashboard Monitoring Bencana — Sumatera Utara</span>
       <div class="topbar-right">
         <span class="db-status-badge status-offline db-status-badge">● Offline</span>
@@ -1216,6 +1410,28 @@
   }
   setInterval(updateClock, 1000);
   updateClock();
+
+  // Mobile menu toggle
+  function toggleMobileMenu() {
+    const sidebar = document.querySelector('.sidebar');
+    const overlay = document.getElementById('sidebar-overlay');
+    sidebar.classList.toggle('sidebar-open');
+    overlay.classList.toggle('active');
+  }
+
+  // Close mobile menu when clicking a nav item
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (window.innerWidth <= 768) {
+          const sidebar = document.querySelector('.sidebar');
+          const overlay = document.getElementById('sidebar-overlay');
+          sidebar.classList.remove('sidebar-open');
+          overlay.classList.remove('active');
+        }
+      });
+    });
+  });
 
   // Update admin stats when renderAll is called
   const origRenderAll = controller.renderAll?.bind(controller);
