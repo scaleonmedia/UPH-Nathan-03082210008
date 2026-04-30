@@ -408,15 +408,14 @@ const controller = {
       return coords;
     });
 
+    // Collect all alternative routes
+    const allRoutes = [];
+
     // Try multiple profiles for alternative routes
     const profiles = [
-      { name: 'driving-car', penalty: 1 },
-      { name: 'driving-hgv', penalty: 1.5 },
+      { name: 'driving-car', label: 'Mobil' },
+      { name: 'driving-hgv', label: 'Truk' },
     ];
-
-    let bestResult = null;
-    let bestStatus = null;
-    let bestData = null;
 
     for (const profile of profiles) {
       const body = {
@@ -451,85 +450,95 @@ const controller = {
         if (!resp.ok) {
           const errText = await resp.text();
           if (errText.includes("2010") || errText.includes("not found") || errText.includes("Unable")) {
-            continue; // Try next profile
+            continue;
           }
-          throw new Error("ORS API: " + resp.status);
         }
 
         const data = await resp.json();
         const routeCoords = data.features[0].geometry.coordinates;
         const passesDamage = this._checkRouteThroughDamage(routeCoords);
+        const summary = data.features[0].properties.summary;
 
-        if (!passesDamage) {
-          // Found a safe route!
-          this._drawORSRoute(data, start, destination, "safe");
-          return true;
-        }
-
-        // Keep track of best emergency route
-        if (!bestResult || data.features[0].properties.summary.distance < bestResult) {
-          bestResult = data.features[0].properties.summary.distance;
-          bestData = data;
-          bestStatus = "emergency";
-        }
+        allRoutes.push({
+          data,
+          status: passesDamage ? 'emergency' : 'safe',
+          distance: summary.distance,
+          duration: summary.duration,
+          profile: profile.label,
+          passesDamage
+        });
       } catch (err) {
         console.warn(`Profile ${profile.name} failed:`, err.message);
-        continue;
       }
     }
 
-    // Try with alternative weights (avoid features)
-    if (!bestData) {
-      for (const avoidFeature of ['tollways', 'ferries']) {
-        const body = {
-          coordinates: [
-            [start.longitude, start.latitude],
-            [destination.longitude, destination.latitude]
-          ],
-          instructions: true,
-          format: "geojson",
-          options: {
-            avoid_features: [avoidFeature]
+    // Try with avoid_features for more alternatives
+    for (const avoidFeature of ['tollways', 'ferries']) {
+      const body = {
+        coordinates: [
+          [start.longitude, start.latitude],
+          [destination.longitude, destination.latitude]
+        ],
+        instructions: true,
+        format: "geojson",
+        options: {
+          avoid_features: [avoidFeature]
+        }
+      };
+
+      try {
+        const resp = await fetch("https://api.openrouteservice.org/v2/directions/driving-car/geojson", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": this.ORS_TOKEN,
+          },
+          body: JSON.stringify(body)
+        });
+
+        if (resp.ok) {
+          const data = await resp.json();
+          const routeCoords = data.features[0].geometry.coordinates;
+          const passesDamage = this._checkRouteThroughDamage(routeCoords);
+          const summary = data.features[0].properties.summary;
+
+          // Check for duplicate
+          const isDuplicate = allRoutes.some(r =>
+            Math.abs(r.distance - summary.distance) < 100 &&
+            Math.abs(r.duration - summary.duration) < 60
+          );
+
+          if (!isDuplicate) {
+            allRoutes.push({
+              data,
+              status: passesDamage ? 'emergency' : 'safe',
+              distance: summary.distance,
+              duration: summary.duration,
+              profile: `Via ${avoidFeature === 'tollways' ? 'non-tol' : 'non-feri'}`,
+              passesDamage
+            });
           }
-        };
-
-        try {
-          const resp = await fetch("https://api.openrouteservice.org/v2/directions/driving-car/geojson", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": this.ORS_TOKEN,
-            },
-            body: JSON.stringify(body)
-          });
-
-          if (resp.ok) {
-            const data = await resp.json();
-            const routeCoords = data.features[0].geometry.coordinates;
-            const passesDamage = this._checkRouteThroughDamage(routeCoords);
-
-            if (!passesDamage) {
-              this._drawORSRoute(data, start, destination, "safe");
-              return true;
-            }
-
-            if (!bestResult || data.features[0].properties.summary.distance < bestResult) {
-              bestResult = data.features[0].properties.summary.distance;
-              bestData = data;
-              bestStatus = "emergency";
-            }
-          }
-        } catch (_) {}
-      }
+        }
+      } catch (_) {}
     }
 
-    // If we have an emergency route, show it
-    if (bestData) {
-      this._drawORSRoute(bestData, start, destination, bestStatus);
-      return true;
+    if (allRoutes.length === 0) {
+      throw new Error("No route found");
     }
 
-    throw new Error("No route found");
+    // Store all routes for user selection
+    this.allAlternativeRoutes = allRoutes;
+
+    // Sort: safe routes first, then by distance
+    allRoutes.sort((a, b) => {
+      if (a.status === 'safe' && b.status === 'emergency') return -1;
+      if (a.status === 'emergency' && b.status === 'safe') return 1;
+      return a.distance - b.distance;
+    });
+
+    // Show route selection UI
+    this._drawAlternativeRoutes(allRoutes, start, destination);
+    return true;
   },
 
   async _orsRoute(start, destination) {
@@ -661,6 +670,170 @@ const controller = {
     `;
 
     this._renderRouteInstructions(data, isDanger);
+  },
+
+  _drawAlternativeRoutes(routes, start, destination) {
+    // Clear existing route layers
+    this.clearRouteLayers();
+    this.alternativeRouteLayers = [];
+
+    // Sort routes: safe first, then by distance
+    routes.sort((a, b) => {
+      if (a.status === 'safe' && b.status === 'emergency') return -1;
+      if (a.status === 'emergency' && b.status === 'safe') return 1;
+      return a.distance - b.distance;
+    });
+
+    const colors = { safe: "#22c55e", relay: "#f59e0b", emergency: "#ef4444" };
+    const statusConfig = {
+      safe: { icon: "✅", label: "AMAN", cls: "badge-safe" },
+      relay: { icon: "🔄", label: "RELAY", cls: "badge-relay" },
+      emergency: { icon: "⚠️", label: "DARURAT", cls: "badge-danger" },
+    };
+
+    // Build route selection HTML
+    let routeOptionsHTML = '<div class="route-options">';
+
+    routes.forEach((route, idx) => {
+      const distKm = (route.distance / 1000).toFixed(1);
+      const durMin = Math.round(route.duration / 60);
+      const sc = statusConfig[route.status] || statusConfig.safe;
+      const isActive = idx === 0;
+
+      routeOptionsHTML += `
+        <div class="route-option ${isActive ? 'active' : ''}" data-route-idx="${idx}" onclick="controller.selectRoute(${idx})">
+          <div class="route-option-header">
+            <span class="route-option-badge ${sc.cls}">${sc.icon} ${sc.label}</span>
+            <span class="route-option-profile">${route.profile}</span>
+          </div>
+          <div class="route-option-stats">
+            <span>🛣 ${distKm} km</span>
+            <span>⏱ ${durMin} menit</span>
+          </div>
+          ${route.passesDamage ? '<small class="text-danger">⚠️ Melewati zona bahaya</small>' : '<small class="text-success">✅ Jalur aman</small>'}
+        </div>
+      `;
+    });
+
+    routeOptionsHTML += '</div>';
+
+    document.getElementById("route-info").innerHTML = `
+      <div class="route-result">
+        <div class="route-header">
+          <span class="route-from-to">${start.siteName} → ${destination.siteName}</span>
+        </div>
+        <p class="route-subtitle">Pilih rute yang diinginkan:</p>
+        ${routeOptionsHTML}
+      </div>
+    `;
+
+    // Draw all routes on map with different colors
+    routes.forEach((route, idx) => {
+      const routeColor = idx === 0 ? colors[route.status] : '#94a3b8';
+      const routeWeight = idx === 0 ? 6 : 3;
+      const routeOpacity = idx === 0 ? 0.9 : 0.5;
+      const isDanger = route.status === 'emergency' && idx === 0;
+
+      const layer = L.geoJSON(route.data, {
+        style: {
+          color: routeColor,
+          weight: routeWeight,
+          opacity: routeOpacity,
+          dashArray: isDanger ? "10,8" : "",
+          lineCap: "round"
+        }
+      }).addTo(this.map);
+
+      this.alternativeRouteLayers.push({ layer, idx, route });
+
+      // Add click handler to select route
+      layer.on('click', () => this.selectRoute(idx));
+    });
+
+    // Fit map to show all routes
+    const allBounds = L.latLngBounds();
+    routes.forEach(r => {
+      const coords = r.data.features[0].geometry.coordinates.map(c => [c[1], c[0]]);
+      coords.forEach(c => allBounds.extend(c));
+    });
+    this.map.fitBounds(allBounds, { padding: [60, 60] });
+
+    // Select first route by default
+    this.selectRoute(0);
+  },
+
+  selectRoute(idx) {
+    if (!this.allAlternativeRoutes || !this.allAlternativeRoutes[idx]) return;
+
+    const route = this.allAlternativeRoutes[idx];
+    const colors = { safe: "#22c55e", relay: "#f59e0b", emergency: "#ef4444" };
+
+    // Update UI selection
+    document.querySelectorAll('.route-option').forEach((el, i) => {
+      if (i === idx) el.classList.add('active');
+      else el.classList.remove('active');
+    });
+
+    // Update route line styles
+    this.alternativeRouteLayers?.forEach(({ layer, idx: routeIdx }) => {
+      const isSelected = routeIdx === idx;
+      const routeData = this.allAlternativeRoutes[routeIdx];
+
+      layer.setStyle({
+        color: isSelected ? colors[route.status] : '#94a3b8',
+        weight: isSelected ? 6 : 3,
+        opacity: isSelected ? 0.9 : 0.4,
+        dashArray: route.status === 'emergency' && isSelected ? "10,8" : ""
+      });
+
+      if (isSelected) {
+        this.map.fitBounds(layer.getBounds(), { padding: [60, 60] });
+      }
+    });
+
+    // Update route info with selected route details
+    const start = this.sites["MDN"];
+    const destId = document.getElementById("dest-select").value;
+    const destination = this.sites[destId];
+
+    const distKm = (route.distance / 1000).toFixed(1);
+    const durMin = Math.round(route.duration / 60);
+    const statusConfig = {
+      safe: { icon: "✅", label: "RUTE AMAN", cls: "badge-safe" },
+      relay: { icon: "🔄", label: "RUTE RELAY", cls: "badge-relay" },
+      emergency: { icon: "⚠️", label: "RUTE DARURAT", cls: "badge-danger" },
+    };
+    const sc = statusConfig[route.status] || statusConfig.safe;
+
+    document.getElementById("route-info").innerHTML = `
+      <div class="route-result">
+        <div class="route-badge ${sc.cls}">${sc.icon} ${sc.label}</div>
+        <div class="route-detail">
+          <span class="route-from-to">${start.siteName} → ${destination.siteName}</span>
+          <div class="route-stats">
+            <span>🛣 ${distKm} km</span>
+            <span>⏱ ${durMin} menit</span>
+          </div>
+          <small class="route-profile-tag">${route.profile}</small>
+        </div>
+        ${route.passesDamage ? `<div class="route-warning">⚠️ Jalur ini melewati area kerusakan. Gunakan dengan hati-hati.</div>` : ""}
+        <button class="btn btn-sm btn-outline mt-2" onclick="controller.showAllRoutes()">← Kembali ke pilihan rute</button>
+      </div>
+    `;
+
+    this._renderRouteInstructions(route.data, route.passesDamage);
+
+    // Store current selected route
+    this.currentSelectedRoute = route;
+  },
+
+  showAllRoutes() {
+    if (this.allAlternativeRoutes?.length > 0) {
+      const start = this.sites["MDN"];
+      const destId = document.getElementById("dest-select").value;
+      const destination = this.sites[destId];
+      this._drawAlternativeRoutes(this.allAlternativeRoutes, start, destination);
+    }
   },
 
   _dijkstraRoute(start, dest, destId) {
