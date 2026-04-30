@@ -137,6 +137,7 @@ const controller = {
       );
       if (this.edges.length === 0) {
         this.edges = this._getDefaultEdges();
+        this._addIntermediateNodes();
       }
 
       // Inventory
@@ -174,12 +175,19 @@ const controller = {
       }
 
       this.edges = e.length > 0 ? e.map(r => new RoadEdge(r.from, r.to, r.distance, r.riskFactor)) : this._getDefaultEdges();
+
+      // If using default edges, also add intermediate nodes as sites
+      if (e.length === 0) {
+        this._addIntermediateNodes();
+      }
+
       this.inventory = i.map(r => new Inventory(r.itemId, r.itemName, r.currentStock, r.unit, r.siteId));
       this.damagePoints = d.map(r => new DamagePoint(r.id, r.street, r.latitude, r.longitude));
     } catch (err) {
       console.error("localStorage load failed:", err);
       this.sites = { MDN: new RefugeeSite("MDN", "Gudang Utama Medan", 3.595, 98.672, 0) };
       this.edges = this._getDefaultEdges();
+      this._addIntermediateNodes();
       this.inventory = [];
       this.damagePoints = [];
     }
@@ -250,15 +258,111 @@ const controller = {
   // DEFAULT EDGES (untuk mode offline / data kosong)
   // ============================================================
   _getDefaultEdges() {
-    // Jaringan jalan utama Sumatera Utara
-    return [
-      new RoadEdge("MDN", "SIB", 150, 1.0),  // Medan - Sibolga via Lintas Tengah
-      new RoadEdge("MDN", "PBS", 90, 1.0),   // Medan - Pematangsiantar
-      new RoadEdge("MDN", "BNJ", 70, 1.0),   // Medan - Binjai
-      new RoadEdge("BNJ", "LGS", 120, 1.0),  // Binjai - Langsa (masuk Aceh)
-      new RoadEdge("PBS", "SIB", 200, 1.0),  // Siantar - Sibolga
-      new RoadEdge("MDN", "DEL", 50, 1.0),   // Medan - Deli Serdang
+    // Jaringan jalan utama dan alternatif Sumatera Utara
+    // Node utama: MDN (Medan), PBS (Pematangsiantar), SIB (Sibolga), BNJ (Binjai), DEL (Deli Serdang)
+    // Node perantara: kota-kota kecil sebagai jalur alternatif
+
+    const edges = [
+      // === JALUR UTAMA MEDAN - Pematangsiantar - Sibolga ===
+      new RoadEdge("MDN", "TJN", 30, 1.0),    // Medan → Tanjungmorawa
+      new RoadEdge("TJN", "LNG", 25, 1.0),    // Tanjungmorawa → Lubukpakam
+      new RoadEdge("LNG", "PBS", 35, 1.0),    // Lubukpakam → Pematangsiantar
+
+      // === JALUR ALTERNATIF MEDAN → Pematangsiantar (via berbeda) ===
+      new RoadEdge("MDN", "SEN", 20, 1.0),    // Medan → Sunggal
+      new RoadEdge("SEN", "HMB", 25, 1.0),    // Sunggal → Hamparanperak
+      new RoadEdge("HMB", "KLN", 30, 1.0),    // Hamparanperak → Kuala Nyiur
+      new RoadEdge("KLN", "PBS", 25, 1.0),    // Kuala Nyiur → Pematangsiantar
+
+      // === JALUR UTAMA MEDAN → Binjai ===
+      new RoadEdge("MDN", "BNJ", 70, 1.0),    // Medan → Binjai
+
+      // === JALUR ALTERNATIF MEDAN → Binjai ===
+      new RoadEdge("MDN", "KBN", 25, 1.0),    // Medan → Kabanjahe (via Berastagi)
+      new RoadEdge("KBN", "BRT", 30, 1.0),    // Kabanjahe → Berastagi
+      new RoadEdge("BRT", "DLR", 35, 1.0),    // Berastagi → Doloksanggau
+      new RoadEdge("DLR", "BNJ", 25, 1.0),    // Doloksanggau → Binjai
+
+      // === JALUR UTAMA Pematangsiantar → Sibolga ===
+      new RoadEdge("PBS", "PDN", 40, 1.0),    // Pematangsiantar → Pandan
+      new RoadEdge("PDN", "SIB", 45, 1.0),    // Pandan → Sibolga
+
+      // === JALUR ALTERNATIF PBS → Sibolga (viaLintasi) ===
+      new RoadEdge("PBS", "SLM", 35, 1.0),    // Pematangsiantar → Salak
+      new RoadEdge("SLM", "SKM", 40, 1.0),    // Salak → Sitinjo
+      new RoadEdge("SKM", "PKB", 30, 1.0),    // Sitinjo → Pakkat
+      new RoadEdge("PKB", "SIB", 35, 1.0),    // Pakkat → Sibolga
+
+      // === JALUR UTAMA Medan → Deli Serdang ===
+      new RoadEdge("MDN", "DEL", 50, 1.0),     // Medan → Deli Serdang
+
+      // === JALUR ALTERNATIF Medan → Deli Serdang ===
+      new RoadEdge("MDN", "PCT", 30, 1.0),     // Medan → Percut
+      new RoadEdge("PCT", "TBN", 25, 1.0),    // Percut → Tebet
+      new RoadEdge("TBN", "DEL", 20, 1.0),    // Tebet → Deli Serdang
+
+      // === JALUR BINJAI → Langsa (Timur) ===
+      new RoadEdge("BNJ", "BES", 40, 1.0),    // Binjai → Besitang
+      new RoadEdge("BES", "PBR", 45, 1.0),    // Besitang → Pematang
+      new RoadEdge("PBR", "LGS", 50, 1.0),    // Pematang → Langsa
+
+      // === JALUR ALTERNATIF BNJ → LGS (via Aek Loboi) ===
+      new RoadEdge("BNJ", "AKL", 35, 1.0),    // Binjai → Aek Kanopan
+      new RoadEdge("AKL", "KPS", 40, 1.0),    // Aek Kanopan → Kisaran
+      new RoadEdge("KPS", "RPS", 45, 1.0),    // Kisaran → Rantauprapat
+      new RoadEdge("RPS", "LGS", 55, 1.0),    // Rantauprapat → Labuhan Batu → Langsa
     ];
+
+    return edges;
+  },
+
+  _addIntermediateNodes() {
+    // Koordinat node-node perantara untuk Sumatera Utara
+    const intermediateNodes = {
+      // Jalur Medan → Pematangsiantar
+      "TJN": { name: "Tanjungmorawa", lat: 3.567, lng: 98.807 },
+      "LNG": { name: "Lubukpakam", lat: 3.567, lng: 98.858 },
+      // Jalur alternatif Medan → Pematangsiantar
+      "SEN": { name: "Sunggal", lat: 3.552, lng: 98.720 },
+      "HMB": { name: "Hamparanperak", lat: 3.532, lng: 98.755 },
+      "KLN": { name: "Kuala Nyiur", lat: 3.518, lng: 98.800 },
+      // Jalur alternatif Medan → Binjai (via Berastagi)
+      "KBN": { name: "Kabanjahe", lat: 3.517, lng: 98.485 },
+      "BRT": { name: "Berastagi", lat: 3.192, lng: 98.508 },
+      "DLR": { name: "Doloksanggau", lat: 3.083, lng: 98.600 },
+      // Jalur Pematangsiantar → Sibolga
+      "PDN": { name: "Pandan", lat: 2.658, lng: 98.958 },
+      // Jalur alternatif PBS → Sibolga
+      "SLM": { name: "Salak", lat: 2.950, lng: 98.850 },
+      "SKM": { name: "Sitinjo", lat: 2.880, lng: 98.820 },
+      "PKB": { name: "Pakkat", lat: 2.760, lng: 98.880 },
+      // Jalur alternatif Medan → Deli Serdang
+      "PCT": { name: "Percut", lat: 3.685, lng: 98.730 },
+      "TBN": { name: "Tebet", lat: 3.695, lng: 98.780 },
+      // Jalur Binjai → Langsa
+      "BES": { name: "Besitang", lat: 4.233, lng: 98.267 },
+      "PBR": { name: "Pematang", lat: 4.050, lng: 98.350 },
+      // Jalur alternatif BNJ → Langsa
+      "AKL": { name: "Aek Kanopan", lat: 3.983, lng: 98.433 },
+      "KPS": { name: "Kisaran", lat: 3.917, lng: 98.583 },
+      "RPS": { name: "Rantauprapat", lat: 2.083, lng: 99.833 },
+    };
+
+    // Add each intermediate node as a site
+    Object.keys(intermediateNodes).forEach(id => {
+      if (!this.sites[id]) {
+        const node = intermediateNodes[id];
+        this.sites[id] = new RefugeeSite(id, node.name, node.lat, node.lng, 0);
+      }
+    });
+
+    // Ensure main nodes exist
+    if (!this.sites["MDN"]) this.sites["MDN"] = new RefugeeSite("MDN", "Gudang Utama Medan", 3.595, 98.672, 0);
+    if (!this.sites["PBS"]) this.sites["PBS"] = new RefugeeSite("PBS", "Pematangsiantar", 2.958, 99.068, 500);
+    if (!this.sites["SIB"]) this.sites["SIB"] = new RefugeeSite("SIB", "Sibolga", 1.742, 98.778, 500);
+    if (!this.sites["BNJ"]) this.sites["BNJ"] = new RefugeeSite("BNJ", "Binjai", 3.600, 98.500, 500);
+    if (!this.sites["DEL"]) this.sites["DEL"] = new RefugeeSite("DEL", "Deli Serdang", 3.650, 98.850, 500);
+    if (!this.sites["LGS"]) this.sites["LGS"] = new RefugeeSite("LGS", "Langsa", 4.500, 97.950, 500);
   },
 
   // ============================================================
