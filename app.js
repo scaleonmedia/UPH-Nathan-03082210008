@@ -377,19 +377,367 @@ const controller = {
     routeInstr.innerHTML = "";
     routeInstr.style.display = "none";
 
-    // Update edge risk factors based on current damage points (for graph-based fallback)
+    // Update edge risk factors based on current damage points
     this.recalculateRisks();
 
-    // Try ORS with danger avoidance strategies
-    try {
-      const result = await this._orsRouteWithDangerAvoidance(start, destination);
-      if (result) return;
-    } catch (err) {
-      console.warn("ORS routing failed, using Dijkstra fallback:", err.message);
+    // Strategy 1: OSRM with automatic detour finding
+    const osrmSafeRoute = await this._findSafeOSRMRoute(start, destination);
+    if (osrmSafeRoute) {
+      this._drawSingleRoute(osrmSafeRoute, start, destination);
+      return;
     }
 
-    // Fallback: graph-based Dijkstra with K-shortest paths
-    this._dijkstraRoute(start, destination, destId);
+    // Strategy 2: Dijkstra with K-shortest paths - find safe alternative
+    const dijkstraSafeRoute = this._findSafeDijkstraRoute(start, destination, destId);
+    if (dijkstraSafeRoute) {
+      this._renderDijkstraResult(dijkstraSafeRoute, start, destination);
+      return;
+    }
+
+    // Strategy 3: If destination is isolated, try relay through intermediate nodes
+    const relayRoute = this._findRelayRoute(start, destination, destId);
+    if (relayRoute) {
+      this._renderRelayRoute(relayRoute, start, destination);
+      return;
+    }
+
+    // No safe route found
+    this._showIsolatedMessage(destination);
+  },
+
+  // ============================================================
+  // FIND SAFE OSRM ROUTE (auto-detour when damage detected)
+  // ============================================================
+  async _findSafeOSRMRoute(start, destination) {
+    const tryOSRM = async (coordsArray) => {
+      const coordsStr = coordsArray.map(c => `${c.lng},${c.lat}`).join(';');
+      const url = `https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson&steps=true`;
+
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        if (data.code !== 'Ok' || !data.routes?.[0]) return null;
+        return data.routes[0];
+      } catch (err) {
+        return null;
+      }
+    };
+
+    // 1. Try direct route
+    const directRoute = await tryOSRM([
+      { lng: start.longitude, lat: start.latitude },
+      { lng: destination.longitude, lat: destination.latitude }
+    ]);
+
+    if (directRoute) {
+      const routeCoords = directRoute.geometry.coordinates;
+      const passingDamage = this._checkRouteThroughDamage(routeCoords);
+
+      if (passingDamage.length === 0) {
+        // Direct route is safe!
+        return {
+          data: this._buildOSRMRouteData(directRoute),
+          status: 'safe',
+          distance: directRoute.distance,
+          duration: directRoute.duration,
+          profile: 'Rute Langsung'
+        };
+      }
+    }
+
+    // 2. Direct route passes through damage - find detour
+    if (this.damagePoints.length > 0) {
+      const detourOptions = this._computeSmartDetourWaypoints(start, destination);
+
+      // Try each detour waypoint until we find a safe one
+      for (const waypoints of detourOptions) {
+        const coords = [
+          { lng: start.longitude, lat: start.latitude },
+          ...waypoints,
+          { lng: destination.longitude, lat: destination.latitude }
+        ];
+
+        const route = await tryOSRM(coords);
+        if (route) {
+          const routeCoords = route.geometry.coordinates;
+          const passingDamage = this._checkRouteThroughDamage(routeCoords);
+
+          if (passingDamage.length === 0) {
+            // Found safe detour!
+            return {
+              data: this._buildOSRMRouteData(route),
+              status: 'safe',
+              distance: route.distance,
+              duration: route.duration,
+              profile: 'Rute Sekitar (避开 kerusakan)'
+            };
+          }
+        }
+      }
+    }
+
+    return null; // No safe OSRM route found
+  },
+
+  // ============================================================
+  // COMPUTE SMART DETOUR WAYPOINTS
+  // ============================================================
+  _computeSmartDetourWaypoints(start, destination) {
+    const results = [];
+    const directLine = {
+      fromLng: start.longitude, fromLat: start.latitude,
+      toLng: destination.longitude, toLat: destination.latitude
+    };
+
+    const lineDx = directLine.toLng - directLine.fromLng;
+    const lineDy = directLine.toLat - directLine.fromLat;
+    const lineLen = Math.sqrt(lineDx * lineDx + lineDy * lineDy);
+    if (lineLen < 0.001) return results;
+
+    // For each damage point, compute detour waypoints
+    for (const dp of this.damagePoints) {
+      const distToLine = this._pointToSegmentDistance(
+        dp.longitude, dp.latitude,
+        directLine.fromLng, directLine.fromLat,
+        directLine.toLng, directLine.toLat
+      );
+
+      // Only detour if damage is somewhat close to route
+      if (distToLine > 0.3) continue;
+
+      // Find closest point on line to damage point
+      const t = Math.max(0, Math.min(1,
+        ((dp.longitude - directLine.fromLng) * lineDx + (dp.latitude - directLine.fromLat) * lineDy) / (lineLen * lineLen)
+      ));
+      const closestX = directLine.fromLng + t * lineDx;
+      const closestY = directLine.fromLat + t * lineDy;
+
+      // Perpendicular direction
+      const perpX = -lineDy / lineLen;
+      const perpY = lineDx / lineLen;
+
+      // Try different offset distances and directions
+      const offsets = [
+        { dist: 0.02, sign: 1 },   // ~2km right
+        { dist: 0.02, sign: -1 },  // ~2km left
+        { dist: 0.04, sign: 1 },   // ~4km right
+        { dist: 0.04, sign: -1 },  // ~4km left
+        { dist: 0.06, sign: 1 },   // ~6km right
+        { dist: 0.06, sign: -1 },  // ~6km left
+        { dist: 0.08, sign: 1 },   // ~8km right
+        { dist: 0.08, sign: -1 },  // ~8km left
+      ];
+
+      for (const { dist, sign } of offsets) {
+        const waypoint = {
+          lng: closestX + perpX * dist * sign,
+          lat: closestY + perpY * dist * sign
+        };
+
+        // Clamp to valid coordinates for Sumatra
+        waypoint.lng = Math.max(97.0, Math.min(104.0, waypoint.lng));
+        waypoint.lat = Math.max(0.5, Math.min(4.5, waypoint.lat));
+
+        results.push([waypoint]);
+      }
+    }
+
+    return results;
+  },
+
+  // ============================================================
+  // FIND SAFE DIJKSTRA ROUTE
+  // ============================================================
+  _findSafeDijkstraRoute(start, destination, destId) {
+    const graph = new RoadGraph();
+
+    Object.keys(this.sites).forEach(id => {
+      const s = this.sites[id];
+      graph.addNode(id, s.latitude, s.longitude);
+    });
+
+    this.edges.forEach(edge => graph.addEdge(edge));
+
+    const algo = new DijkstraAlgorithm(graph);
+    const allNodes = Object.keys(this.sites);
+
+    // Try to find safe path (avoiding blocked edges)
+    const safeResult = algo.findSafeRoute("MDN", destId, allNodes);
+
+    if (safeResult.status === 'safe' || safeResult.status === 'relay') {
+      return safeResult;
+    }
+
+    // If direct path is not safe, find relay path
+    return null;
+  },
+
+  // ============================================================
+  // FIND RELAY ROUTE (through intermediate nodes)
+  // ============================================================
+  _findRelayRoute(start, destination, destId) {
+    const graph = new RoadGraph();
+    Object.keys(this.sites).forEach(id => {
+      const s = this.sites[id];
+      graph.addNode(id, s.latitude, s.longitude);
+    });
+    this.edges.forEach(edge => graph.addEdge(edge));
+
+    const algo = new DijkstraAlgorithm(graph);
+    const allNodes = Object.keys(this.sites);
+
+    // Find relay nodes that can connect source to destination
+    const relayOptions = [];
+
+    for (const nodeId of allNodes) {
+      if (nodeId === "MDN" || nodeId === destId) continue;
+
+      const toNode = algo.computeShortestPath("MDN", nodeId, true);
+      const fromNode = algo.computeShortestPath(nodeId, destId, true);
+
+      if (toNode.reachable && fromNode.reachable) {
+        // Check if both segments are safe
+        const toSafe = !toNode.path.some((_, i) => {
+          if (i === 0) return false;
+          const edge = this._getEdge(this.edges, toNode.path[i-1], toNode.path[i]);
+          return edge && edge.riskFactor >= 999;
+        });
+
+        const fromSafe = !fromNode.path.some((_, i) => {
+          if (i === 0) return false;
+          const edge = this._getEdge(this.edges, fromNode.path[i-1], fromNode.path[i]);
+          return edge && edge.riskFactor >= 999;
+        });
+
+        if (toSafe && fromSafe) {
+          relayOptions.push({
+            nodeId,
+            totalCost: toNode.cost + fromNode.cost,
+            toPath: toNode.path,
+            fromPath: fromNode.path
+          });
+        }
+      }
+    }
+
+    if (relayOptions.length === 0) return null;
+
+    // Sort by total cost and pick best
+    relayOptions.sort((a, b) => a.totalCost - b.totalCost);
+    const best = relayOptions[0];
+
+    const combinedPath = [...best.toPath, ...best.fromPath.slice(1)];
+    const combinedDistance = this._calculatePathDistance(combinedPath);
+
+    return {
+      status: 'relay',
+      primary: {
+        path: combinedPath,
+        distanceKm: combinedDistance,
+        reachable: true
+      },
+      relayNode: best.nodeId
+    };
+  },
+
+  _getEdge(edges, from, to) {
+    return edges.find(e => (e.from === from && e.to === to) || (e.from === to && e.to === from));
+  },
+
+  _calculatePathDistance(path) {
+    let total = 0;
+    for (let i = 0; i < path.length - 1; i++) {
+      const edge = this._getEdge(this.edges, path[i], path[i+1]);
+      if (edge) total += edge.distance;
+    }
+    return parseFloat(total.toFixed(2));
+  },
+
+  // ============================================================
+  // SHOW SINGLE SAFE ROUTE ON MAP
+  // ============================================================
+  _drawSingleRoute(routeData, start, destination) {
+    const colors = { safe: "#22c55e", emergency: "#ef4444" };
+    const color = colors[routeData.status] || "#22c55e";
+
+    const geoData = routeData.data;
+
+    this.currentRouteLayer = L.geoJSON(geoData, {
+      style: { color, weight: 6, opacity: 0.9, lineCap: "round" }
+    }).addTo(this.map);
+
+    this.map.fitBounds(this.currentRouteLayer.getBounds(), { padding: [60, 60] });
+
+    // Store coords for instructions
+    const coords = geoData.features[0].geometry.coordinates.map(c => [c[1], c[0]]);
+    this.currentRouteCoords = coords;
+
+    // Build route info HTML
+    const distKm = (routeData.distance / 1000).toFixed(1);
+    const durMin = Math.round(routeData.duration / 60);
+
+    document.getElementById("route-info").innerHTML = `
+      <div class="route-result">
+        <div class="route-badge badge-safe"><i class="fas fa-check-circle"></i> RUTE AMAN DITEMUKAN</div>
+        <div class="route-detail">
+          <span class="route-from-to">${start.siteName} → ${destination.siteName}</span>
+          <div class="route-stats">
+            <span><i class="fas fa-road"></i> ${distKm} km</span>
+            <span><i class="fas fa-clock"></i> ${durMin} menit</span>
+          </div>
+          <small class="route-profile-tag">${routeData.profile}</small>
+        </div>
+        <div class="route-note">Rute避开 semua zona kerusakan</div>
+      </div>
+    `;
+
+    this._renderRouteInstructions(geoData, false);
+  },
+
+  // ============================================================
+  // SHOW ISOLATED MESSAGE
+  // ============================================================
+  _showIsolatedMessage(destination) {
+    document.getElementById("route-info").innerHTML = `
+      <div class="route-result">
+        <div class="route-badge badge-danger"><i class="fas fa-times-circle"></i> TERISOLIR</div>
+        <div class="route-detail">
+          <span>Tidak dapat menjangkau ${destination.siteName}</span>
+          <p class="route-warning mt-2">Semua jalur terblokir. Pertimbangkan distribusi dari posko terdekat.</p>
+        </div>
+      </div>
+    `;
+    document.getElementById("route-instructions").style.display = "none";
+  },
+
+  // ============================================================
+  // BUILD ROUTE GeoJSON (helper)
+  // ============================================================
+  _buildOSRMRouteData(osrmRoute) {
+    const coords = osrmRoute.geometry.coordinates;
+    const steps = osrmRoute.legs[0].steps || [];
+
+    const segments = steps.map((s, i) => {
+      return {
+        distance: s.distance,
+        duration: s.duration,
+        instruction: s.maneuver ? s.maneuver.modifier + ' ' + s.maneuver.type : 'Lanjutkan perjalanan',
+        way_points: [i === 0 ? 0 : coords.length - 1, coords.length - 1]
+      };
+    });
+
+    return {
+      type: 'Feature',
+      features: [{
+        type: 'Feature',
+        geometry: osrmRoute.geometry,
+        properties: {
+          summary: { distance: osrmRoute.distance, duration: osrmRoute.duration },
+          segments: segments
+        }
+      }]
+    };
   },
 
   async _orsRouteWithDangerAvoidance(start, destination) {
