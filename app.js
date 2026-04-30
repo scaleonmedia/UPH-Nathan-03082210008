@@ -1,0 +1,1126 @@
+// ==================== APP CONTROLLER ====================
+
+const controller = {
+  // === STATE ===
+  sites: {},
+  edges: [],
+  inventory: [],
+  damagePoints: [],
+
+  // === MAP STATE ===
+  map: null,
+  currentRouteLayer: null,
+  debugLayer: null,
+  hoverLayer: null,
+  interactionLayers: [],
+  currentRouteCoords: [],
+
+  // === AUTH ===
+  systemPass: localStorage.getItem("sys_pass") || "123",
+  currentUser: null,
+  dbConnected: false,
+  subscriptions: {},
+
+  // === ORS API TOKEN ===
+  ORS_TOKEN: "eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6ImY3NjcyNGIxYjE4ODRhODA5ZDUxMmNiNzM3MDFkNjk5IiwiaCI6Im11cm11cjY0In0=",
+
+  // ============================================================
+  // INITIALIZATION
+  // ============================================================
+  async init() {
+    console.log("🚀 Starting SIM Logistik Bencana Sumut...");
+
+    // Check for remembered session
+    const savedRole = localStorage.getItem("current_role");
+    if (savedRole) {
+      this.currentUser = { role: savedRole };
+    }
+
+    await this.testDatabaseConnection();
+    await this.loadPersistentData();
+
+    this.initMap();
+    this.renderAll();
+    this.setupRealtimeSubscriptions();
+    this.hideLoading();
+
+    if (savedRole) {
+      this.applyPermissions(savedRole);
+    }
+
+    console.log("✅ Application ready");
+  },
+
+  initMap() {
+    if (this.map) return;
+    this.map = L.map("map", { zoomControl: true, attributionControl: true })
+      .setView([3.59, 98.67], 8);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "© OpenStreetMap | SIM Logistik Sumut",
+      maxZoom: 18,
+    }).addTo(this.map);
+
+    this.debugLayer = L.layerGroup().addTo(this.map);
+  },
+
+  // ============================================================
+  // DATABASE
+  // ============================================================
+  async testDatabaseConnection() {
+    try {
+      const client = window.SupabaseConfig?.client;
+      if (!client) throw new Error("No client");
+      const { error } = await client.from("refugee_sites").select("site_id").limit(1);
+      if (error) throw error;
+      this.dbConnected = true;
+      this.updateDbStatus(true, "Terhubung");
+    } catch (err) {
+      this.dbConnected = false;
+      this.updateDbStatus(false, "Offline");
+    }
+  },
+
+  updateDbStatus(connected, message) {
+    const badges = document.querySelectorAll(".db-status-badge");
+    badges.forEach(el => {
+      el.textContent = `● ${message}`;
+      el.className = `db-status-badge ${connected ? "status-online" : "status-offline"}`;
+    });
+  },
+
+  showLoading(msg = "Memuat data...") {
+    const el = document.getElementById("loading-overlay");
+    const txt = document.getElementById("loading-text");
+    if (el) el.classList.remove("hidden");
+    if (txt && msg) txt.textContent = msg;
+  },
+
+  hideLoading() {
+    const el = document.getElementById("loading-overlay");
+    if (el) setTimeout(() => el.classList.add("hidden"), 600);
+  },
+
+  // ============================================================
+  // DATA LOADING
+  // ============================================================
+  async loadPersistentData() {
+    const client = window.SupabaseConfig?.client;
+
+    if (!client || !this.dbConnected) {
+      this.loadFromLocalStorage();
+      return;
+    }
+
+    try {
+      const [sitesRes, edgesRes, invRes, damageRes] = await Promise.all([
+        client.from("refugee_sites").select("*"),
+        client.from("road_edges").select("*").eq("is_active", true),
+        client.from("inventory").select("*"),
+        client.from("damage_points").select("*").eq("is_active", true),
+      ]);
+
+      if (sitesRes.error) throw sitesRes.error;
+
+      // Sites
+      this.sites = {};
+      (sitesRes.data || []).forEach(row => {
+        this.sites[row.site_id] = new RefugeeSite(row.site_id, row.site_name, row.latitude, row.longitude, row.capacity);
+      });
+      if (!this.sites["MDN"]) {
+        this.sites["MDN"] = new RefugeeSite("MDN", "Gudang Utama Medan", 3.595, 98.672, 0);
+      }
+
+      // Edges
+      this.edges = (edgesRes.data || []).map(e =>
+        new RoadEdge(e.source_node, e.target_node, parseFloat(e.distance_km), parseFloat(e.risk_factor) || 1)
+      );
+      if (this.edges.length === 0) {
+        this.edges = this._getDefaultEdges();
+      }
+
+      // Inventory
+      this.inventory = (invRes.data || []).map(i =>
+        new Inventory(i.item_id, i.item_name, i.current_stock, i.unit, i.site_id)
+      );
+
+      // Damage points
+      this.damagePoints = (damageRes.data || []).map(d =>
+        new DamagePoint(d.id, d.street_name, d.latitude, d.longitude, d.severity)
+      );
+
+      this.saveToLocalStorage();
+      console.log(`✅ Data loaded: ${Object.keys(this.sites).length} sites, ${this.edges.length} edges`);
+    } catch (err) {
+      console.error("❌ DB load failed, using localStorage:", err);
+      this.loadFromLocalStorage();
+    }
+  },
+
+  loadFromLocalStorage() {
+    try {
+      const s = JSON.parse(localStorage.getItem("sim_sites") || "{}");
+      const e = JSON.parse(localStorage.getItem("sim_edges") || "[]");
+      const i = JSON.parse(localStorage.getItem("sim_inv") || "[]");
+      const d = JSON.parse(localStorage.getItem("sim_dmg") || "[]");
+
+      this.sites = {};
+      Object.keys(s).forEach(k => {
+        const r = s[k];
+        this.sites[k] = new RefugeeSite(r.siteId, r.siteName, r.latitude, r.longitude, r.capacity);
+      });
+      if (!this.sites["MDN"]) {
+        this.sites["MDN"] = new RefugeeSite("MDN", "Gudang Utama Medan", 3.595, 98.672, 0);
+      }
+
+      this.edges = e.length > 0 ? e.map(r => new RoadEdge(r.from, r.to, r.distance, r.riskFactor)) : this._getDefaultEdges();
+      this.inventory = i.map(r => new Inventory(r.itemId, r.itemName, r.currentStock, r.unit, r.siteId));
+      this.damagePoints = d.map(r => new DamagePoint(r.id, r.street, r.latitude, r.longitude));
+    } catch (err) {
+      console.error("localStorage load failed:", err);
+      this.sites = { MDN: new RefugeeSite("MDN", "Gudang Utama Medan", 3.595, 98.672, 0) };
+      this.edges = this._getDefaultEdges();
+      this.inventory = [];
+      this.damagePoints = [];
+    }
+  },
+
+  saveToLocalStorage() {
+    localStorage.setItem("sim_sites", JSON.stringify(this.sites));
+    localStorage.setItem("sim_edges", JSON.stringify(this.edges));
+    localStorage.setItem("sim_inv", JSON.stringify(this.inventory));
+    localStorage.setItem("sim_dmg", JSON.stringify(this.damagePoints));
+  },
+
+  async saveAndRefresh() {
+    this.saveToLocalStorage();
+    if (this.dbConnected) {
+      try { await this.syncToSupabase(); } catch (err) { console.warn("Sync failed:", err); }
+    }
+    this.renderAll();
+  },
+
+  async syncToSupabase() {
+    const { client } = window.SupabaseConfig;
+
+    // Sites
+    const sitesPayload = Object.values(this.sites).map(s => ({
+      site_id: s.siteId, site_name: s.siteName,
+      latitude: s.latitude, longitude: s.longitude, capacity: s.capacity
+    }));
+    if (sitesPayload.length > 0) {
+      const { error } = await client.from("refugee_sites").upsert(sitesPayload, { onConflict: "site_id" });
+      if (error) throw error;
+    }
+
+    // Edges - delete and reinsert
+    await client.from("road_edges").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+    const edgesPayload = this.edges.map(e => ({
+      source_node: e.from, target_node: e.to,
+      distance_km: e.distance, risk_factor: e.riskFactor, is_active: true
+    }));
+    if (edgesPayload.length > 0) {
+      const { error } = await client.from("road_edges").insert(edgesPayload);
+      if (error) throw error;
+    }
+
+    // Inventory
+    const invPayload = this.inventory.map(i => ({
+      item_name: i.itemName, current_stock: i.currentStock,
+      unit: i.unit, site_id: i.siteId || null
+    }));
+    if (invPayload.length > 0) {
+      await client.from("inventory").upsert(invPayload, { onConflict: "item_name,site_id", ignoreDuplicates: false });
+    }
+
+    // Damage points
+    await client.from("damage_points").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+    const dmgPayload = this.damagePoints.map(d => ({
+      id: d.id, street_name: d.street,
+      latitude: d.latitude, longitude: d.longitude, is_active: true
+    }));
+    if (dmgPayload.length > 0) {
+      await client.from("damage_points").insert(dmgPayload);
+    }
+
+    console.log("✅ Synced to Supabase");
+  },
+
+  // ============================================================
+  // DEFAULT EDGES (untuk mode offline / data kosong)
+  // ============================================================
+  _getDefaultEdges() {
+    // Jaringan jalan utama Sumatera Utara
+    return [
+      new RoadEdge("MDN", "SIB", 150, 1.0),  // Medan - Sibolga via Lintas Tengah
+      new RoadEdge("MDN", "PBS", 90, 1.0),   // Medan - Pematangsiantar
+      new RoadEdge("MDN", "BNJ", 70, 1.0),   // Medan - Binjai
+      new RoadEdge("BNJ", "LGS", 120, 1.0),  // Binjai - Langsa (masuk Aceh)
+      new RoadEdge("PBS", "SIB", 200, 1.0),  // Siantar - Sibolga
+      new RoadEdge("MDN", "DEL", 50, 1.0),   // Medan - Deli Serdang
+    ];
+  },
+
+  // ============================================================
+  // REALTIME
+  // ============================================================
+  setupRealtimeSubscriptions() {
+    if (!this.dbConnected || !window.SupabaseConfig?.client) return;
+    const { client } = window.SupabaseConfig;
+    this.subscriptions.damage = client.channel("damage-realtime")
+      .on("postgres_changes", { event: "*", schema: "public", table: "damage_points" }, () => {
+        this.recalculateRisks();
+        this.renderAll();
+      })
+      .subscribe();
+  },
+
+  // ============================================================
+  // AUTH
+  // ============================================================
+  handleLogin(e) {
+    e.preventDefault();
+    const role = document.getElementById("login-role").value;
+    const pass = document.getElementById("login-pass").value;
+
+    if (!role) { this.showToast("Pilih role pengguna!", "warning"); return; }
+    if (pass !== this.systemPass) { this.showToast("Password salah!", "error"); this.shakeLoginCard(); return; }
+
+    localStorage.setItem("current_role", role);
+    this.currentUser = { role };
+    this.applyPermissions(role);
+    this.showToast(`Selamat datang, ${role}!`, "success");
+  },
+
+  shakeLoginCard() {
+    const card = document.querySelector(".login-form-card");
+    if (card) {
+      card.classList.add("shake");
+      setTimeout(() => card.classList.remove("shake"), 600);
+    }
+  },
+
+  handleChangePassword() {
+    const oldP = document.getElementById("pass-old").value;
+    const newP = document.getElementById("pass-new").value;
+    if (oldP !== this.systemPass) { this.showToast("Password lama salah!", "error"); return; }
+    if (!newP || newP.length < 3) { this.showToast("Password min. 3 karakter!", "warning"); return; }
+    this.systemPass = newP;
+    localStorage.setItem("sys_pass", newP);
+    this.showToast("Password berhasil diperbarui!", "success");
+    document.getElementById("pass-old").value = "";
+    document.getElementById("pass-new").value = "";
+    document.getElementById("change-pass-section").classList.add("d-none");
+  },
+
+  applyPermissions(role) {
+    document.getElementById("login-overlay").classList.add("hidden");
+    document.getElementById("app-layout").classList.remove("hidden");
+
+    document.getElementById("user-role-display").textContent = role;
+
+    const navItems = {
+      Administrator: ["nav-koordinator", "nav-admin", "nav-lapangan", "nav-gudang"],
+      Koordinator: ["nav-koordinator"],
+      "Petugas Lapangan": ["nav-lapangan"],
+      "Petugas Gudang": ["nav-gudang"],
+    };
+
+    // Hide all nav items
+    document.querySelectorAll(".sidebar-nav-item").forEach(el => el.classList.add("d-none"));
+
+    // Show relevant nav items
+    const allowed = navItems[role] || ["nav-koordinator"];
+    allowed.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove("d-none");
+    });
+
+    // Click first visible tab
+    const firstTab = document.querySelector(".sidebar-nav-item:not(.d-none) .nav-btn");
+    if (firstTab) firstTab.click();
+
+    // Refresh map
+    setTimeout(() => {
+      if (this.map) {
+        this.map.invalidateSize();
+        this.map.setView([3.595, 98.672], 8);
+      }
+    }, 300);
+  },
+
+  handleLogout() {
+    Object.values(this.subscriptions).forEach(sub => sub?.unsubscribe?.());
+    localStorage.removeItem("current_role");
+    this.currentUser = null;
+    location.reload();
+  },
+
+  // ============================================================
+  // ROUTING LOGIC
+  // ============================================================
+  async calculateSafeRoute() {
+    const destId = document.getElementById("dest-select").value;
+    const destination = this.sites[destId];
+    const start = this.sites["MDN"];
+
+    if (!destination) {
+      this.showToast("Pilih tujuan distribusi!", "warning");
+      return;
+    }
+
+    this.clearRouteLayers();
+
+    const routeInfo = document.getElementById("route-info");
+    const routeInstr = document.getElementById("route-instructions");
+    routeInfo.innerHTML = `<div class="route-loading"><div class="spin-sm"></div> Menghitung rute optimal...</div>`;
+    routeInstr.innerHTML = "";
+    routeInstr.style.display = "none";
+
+    try {
+      // Use ORS API with avoidance polygons
+      const result = await this._orsRoute(start, destination);
+      if (result) return;
+    } catch (err) {
+      console.warn("ORS primary failed:", err.message);
+    }
+
+    // ORS failed - use graph-based Dijkstra
+    this._dijkstraRoute(start, destination, destId);
+  },
+
+  async _orsRoute(start, destination) {
+    const offset = 0.003; // ~333m radius avoidance
+
+    // Build avoidance polygons from damage points
+    const avoidPolygons = this.damagePoints.map(dp => ([
+      [dp.longitude - offset, dp.latitude - offset],
+      [dp.longitude + offset, dp.latitude - offset],
+      [dp.longitude + offset, dp.latitude + offset],
+      [dp.longitude - offset, dp.latitude + offset],
+      [dp.longitude - offset, dp.latitude - offset],
+    ]));
+
+    const body = {
+      coordinates: [
+        [start.longitude, start.latitude],
+        [destination.longitude, destination.latitude]
+      ],
+      instructions: true,
+      format: "geojson",
+    };
+
+    if (avoidPolygons.length > 0) {
+      body.options = {
+        avoid_polygons: {
+          type: "MultiPolygon",
+          coordinates: avoidPolygons.map(p => [p])
+        }
+      };
+    }
+
+    const resp = await fetch("https://api.openrouteservice.org/v2/directions/driving-car/geojson", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": this.ORS_TOKEN,
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      // Try fallback without avoidance if error is route not found
+      if (errText.includes("2010") || errText.includes("not found") || errText.includes("Unable")) {
+        throw new Error("Route not found with avoidance: " + errText);
+      }
+      throw new Error("ORS API: " + resp.status);
+    }
+
+    const data = await resp.json();
+    const routeCoords = data.features[0].geometry.coordinates;
+
+    // Check if route passes through damage zones
+    const passesDamage = this._checkRouteThroughDamage(routeCoords);
+
+    if (passesDamage && avoidPolygons.length > 0) {
+      // Try without avoidance to get route, show as emergency
+      try {
+        const bodyFallback = {
+          coordinates: body.coordinates,
+          instructions: true,
+          format: "geojson"
+        };
+        const respFb = await fetch("https://api.openrouteservice.org/v2/directions/driving-car/geojson", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": this.ORS_TOKEN },
+          body: JSON.stringify(bodyFallback)
+        });
+        if (respFb.ok) {
+          const dataFb = await respFb.json();
+          this._drawORSRoute(dataFb, start, destination, "emergency");
+          return true;
+        }
+      } catch (_) {}
+    }
+
+    const status = passesDamage ? "emergency" : "safe";
+    this._drawORSRoute(data, start, destination, status);
+    return true;
+  },
+
+  _checkRouteThroughDamage(coords) {
+    const threshold = 0.004; // degrees
+    for (const [lng, lat] of coords) {
+      for (const dp of this.damagePoints) {
+        const d = Math.sqrt((lng - dp.longitude) ** 2 + (lat - dp.latitude) ** 2);
+        if (d < threshold) return true;
+      }
+    }
+    return false;
+  },
+
+  _drawORSRoute(data, start, dest, status) {
+    const colors = { safe: "#22c55e", relay: "#f59e0b", emergency: "#ef4444" };
+    const color = colors[status] || "#22c55e";
+    const isDanger = status === "emergency";
+
+    this.currentRouteLayer = L.geoJSON(data, {
+      style: { color, weight: 6, opacity: 0.9, dashArray: isDanger ? "10,8" : "", lineCap: "round" }
+    }).addTo(this.map);
+
+    this.map.fitBounds(this.currentRouteLayer.getBounds(), { padding: [60, 60] });
+    this.currentRouteCoords = data.features[0].geometry.coordinates.map(c => [c[1], c[0]]);
+
+    const summary = data.features[0].properties.summary;
+    const distKm = (summary.distance / 1000).toFixed(1);
+    const durMin = Math.round(summary.duration / 60);
+
+    const statusConfig = {
+      safe: { icon: "✅", label: "RUTE AMAN", cls: "badge-safe" },
+      relay: { icon: "🔄", label: "RUTE RELAY", cls: "badge-relay" },
+      emergency: { icon: "⚠️", label: "RUTE DARURAT", cls: "badge-danger" },
+    };
+    const sc = statusConfig[status] || statusConfig.safe;
+
+    document.getElementById("route-info").innerHTML = `
+      <div class="route-result">
+        <div class="route-badge ${sc.cls}">${sc.icon} ${sc.label}</div>
+        <div class="route-detail">
+          <span class="route-from-to">${start.siteName} → ${dest.siteName}</span>
+          <div class="route-stats">
+            <span>🛣 ${distKm} km</span>
+            <span>⏱ ${durMin} menit</span>
+          </div>
+        </div>
+        ${isDanger ? `<div class="route-warning">⚠️ Jalur ini melewati area kerusakan. Gunakan dengan hati-hati.</div>` : ""}
+      </div>
+    `;
+
+    this._renderRouteInstructions(data, isDanger);
+  },
+
+  _dijkstraRoute(start, dest, destId) {
+    // Build graph with current risk factors
+    this.recalculateRisks();
+    const graph = new RoadGraph();
+
+    Object.keys(this.sites).forEach(id => {
+      const s = this.sites[id];
+      graph.addNode(id, s.latitude, s.longitude);
+    });
+
+    this.edges.forEach(edge => graph.addEdge(edge));
+
+    const algo = new DijkstraAlgorithm(graph);
+    const allNodes = Object.keys(this.sites);
+    const result = algo.findSafeRoute("MDN", destId, allNodes);
+
+    this._renderDijkstraResult(result, start, dest);
+  },
+
+  _renderDijkstraResult(result, start, dest) {
+    if (!result.primary && result.status === "isolated") {
+      document.getElementById("route-info").innerHTML = `
+        <div class="route-result">
+          <div class="route-badge badge-danger">❌ TERISOLIR</div>
+          <div class="route-detail">
+            <span>Tidak dapat menjangkau ${dest.siteName}</span>
+            <p class="route-warning mt-2">Semua jalur menuju tujuan terputus. Pertimbangkan jalur udara atau bantuan dari luar.</p>
+          </div>
+        </div>`;
+      return;
+    }
+
+    const { path, distanceKm } = result.primary;
+    const pathNames = path.map(id => this.sites[id]?.siteName || id).join(" → ");
+
+    const statusConfig = {
+      safe: { icon: "✅", label: "RUTE AMAN (Dijkstra)", cls: "badge-safe" },
+      relay: { icon: "🔄", label: "RUTE RELAY", cls: "badge-relay" },
+      emergency: { icon: "⚠️", label: "RUTE DARURAT", cls: "badge-danger" },
+    };
+    const sc = statusConfig[result.status] || statusConfig.safe;
+
+    let relayHTML = "";
+    if (result.status === "relay" && result.relayNode) {
+      const relayName = this.sites[result.relayNode]?.siteName || result.relayNode;
+      relayHTML = `<div class="relay-info">
+        <strong>Titik Relay:</strong> ${relayName}<br>
+        <small>Distribusi estafet melalui posko perantara</small>
+      </div>`;
+    }
+
+    document.getElementById("route-info").innerHTML = `
+      <div class="route-result">
+        <div class="route-badge ${sc.cls}">${sc.icon} ${sc.label}</div>
+        <div class="route-detail">
+          <span class="route-from-to">${start.siteName} → ${dest.siteName}</span>
+          <div class="route-path-nodes">📍 ${pathNames}</div>
+          <div class="route-stats">
+            <span>🛣 ${distanceKm} km (estimasi)</span>
+            <span>🔢 ${path.length - 1} segmen</span>
+          </div>
+        </div>
+        ${relayHTML}
+        ${result.status === "emergency" ? `<div class="route-warning">⚠️ Melewati area rusak. Evaluasi kondisi lapangan.</div>` : ""}
+        <div class="route-note">Rute dihitung via algoritma Dijkstra (mode offline/graph)</div>
+      </div>`;
+
+    // Draw path on map by connecting node markers
+    if (path.length > 1) {
+      const latLngs = path.map(id => {
+        const s = this.sites[id];
+        return s ? [s.latitude, s.longitude] : null;
+      }).filter(Boolean);
+
+      const colors = { safe: "#22c55e", relay: "#f59e0b", emergency: "#ef4444" };
+      const color = colors[result.status] || "#22c55e";
+      const isDanger = result.status === "emergency";
+
+      this.currentRouteLayer = L.polyline(latLngs, {
+        color, weight: 6, opacity: 0.9,
+        dashArray: isDanger ? "10,8" : "",
+        lineCap: "round"
+      }).addTo(this.map);
+
+      this.map.fitBounds(this.currentRouteLayer.getBounds(), { padding: [60, 60] });
+      this.currentRouteCoords = latLngs;
+    }
+  },
+
+  _renderRouteInstructions(data, isDanger) {
+    const container = document.getElementById("route-instructions");
+    const segments = data.features[0].properties.segments;
+
+    if (!segments?.[0]?.steps) {
+      container.style.display = "none";
+      return;
+    }
+
+    let html = '<div class="instructions-list">';
+    segments[0].steps.forEach((step, i) => {
+      const dist = step.distance > 1000
+        ? (step.distance / 1000).toFixed(1) + " km"
+        : Math.round(step.distance) + " m";
+
+      const hlColor = isDanger ? "rgba(239,68,68,0.1)" : "rgba(34,197,94,0.1)";
+      const hlBorder = isDanger ? "#ef4444" : "#22c55e";
+
+      html += `
+        <div class="instruction-step" id="step-${i}"
+          data-start="${step.way_points[0]}" data-end="${step.way_points[1]}"
+          onmouseenter="controller.highlightStep(${step.way_points[0]}, ${step.way_points[1]}, '${hlColor}', '${hlBorder}', ${i})"
+          onmouseleave="controller.clearHighlight(${i})">
+          <span class="step-num">${i + 1}</span>
+          <span class="step-text">${step.instruction}</span>
+          <span class="step-dist">${dist}</span>
+        </div>`;
+
+      // Create invisible interaction layer
+      const segCoords = this.currentRouteCoords.slice(step.way_points[0], step.way_points[1] + 1);
+      if (segCoords.length > 1) {
+        const inv = L.polyline(segCoords, { color: "white", weight: 30, opacity: 0, interactive: true }).addTo(this.map);
+        inv.on("mouseover", () => controller.highlightStep(step.way_points[0], step.way_points[1], hlColor, hlBorder, i));
+        inv.on("mouseout", () => controller.clearHighlight(i));
+        this.interactionLayers.push(inv);
+      }
+    });
+
+    html += "</div>";
+    container.innerHTML = html;
+    container.style.display = "block";
+  },
+
+  clearRouteLayers() {
+    if (this.currentRouteLayer) { this.map.removeLayer(this.currentRouteLayer); this.currentRouteLayer = null; }
+    if (this.debugLayer) { this.map.removeLayer(this.debugLayer); }
+    if (this.hoverLayer) { this.map.removeLayer(this.hoverLayer); this.hoverLayer = null; }
+    this.debugLayer = L.layerGroup().addTo(this.map);
+    this.clearInteractionLayers();
+  },
+
+  clearInteractionLayers() {
+    this.interactionLayers.forEach(l => { if (this.map.hasLayer(l)) this.map.removeLayer(l); });
+    this.interactionLayers = [];
+  },
+
+  highlightStep(startIdx, endIdx, color, border, stepIdx) {
+    this.clearHighlight();
+    if (!this.currentRouteCoords?.length) return;
+
+    if (!this.map.getPane("hoverPane")) {
+      this.map.createPane("hoverPane");
+      this.map.getPane("hoverPane").style.zIndex = 650;
+      this.map.getPane("hoverPane").style.pointerEvents = "none";
+    }
+
+    const seg = this.currentRouteCoords.slice(startIdx, endIdx + 1);
+    if (seg.length < 2) return;
+
+    this.hoverLayer = L.polyline(seg, {
+      color: "#f97316", weight: 12, opacity: 0.85, lineCap: "round", pane: "hoverPane"
+    }).addTo(this.map);
+
+    const li = document.getElementById(`step-${stepIdx}`);
+    if (li) { li.style.background = color; li.style.borderLeftColor = border; }
+  },
+
+  clearHighlight(stepIdx) {
+    if (this.hoverLayer) { this.map.removeLayer(this.hoverLayer); this.hoverLayer = null; }
+    if (stepIdx !== undefined) {
+      const li = document.getElementById(`step-${stepIdx}`);
+      if (li) { li.style.background = ""; li.style.borderLeftColor = "transparent"; }
+    }
+  },
+
+  // ============================================================
+  // RISK RECALCULATION
+  // ============================================================
+  recalculateRisks() {
+    // Reset all edges
+    this.edges.forEach(e => e.riskFactor = 1.0);
+
+    // Apply risk based on proximity to damage points
+    this.damagePoints.forEach(dp => {
+      this.edges.forEach(edge => {
+        const from = this.sites[edge.from];
+        const to = this.sites[edge.to];
+        if (!from || !to) return;
+
+        // Check if damage point is close to the edge (within ~50km threshold)
+        const midLat = (from.latitude + to.latitude) / 2;
+        const midLng = (from.longitude + to.longitude) / 2;
+        const distDeg = Math.sqrt((midLat - dp.latitude) ** 2 + (midLng - dp.longitude) ** 2);
+
+        // Also check if damage point is near either endpoint
+        const distFromStart = Math.sqrt((from.latitude - dp.latitude) ** 2 + (from.longitude - dp.longitude) ** 2);
+        const distFromEnd = Math.sqrt((to.latitude - dp.latitude) ** 2 + (to.longitude - dp.longitude) ** 2);
+
+        const minDist = Math.min(distDeg, distFromStart, distFromEnd);
+
+        if (minDist < 0.5) {
+          // Within ~55km - blocked
+          edge.riskFactor = 999.0;
+        } else if (minDist < 1.0) {
+          // Within ~110km - high risk
+          edge.riskFactor = Math.max(edge.riskFactor, 3.0);
+        }
+      });
+    });
+
+    console.log("🔄 Risks recalculated. Blocked edges:", this.edges.filter(e => e.isBlocked).length);
+  },
+
+  // ============================================================
+  // SITE MANAGEMENT
+  // ============================================================
+  async handleAddSite(e) {
+    e.preventDefault();
+    const name = document.getElementById("adm-name").value.trim();
+    const lat = parseFloat(document.getElementById("adm-lat-manual").value);
+    const lng = parseFloat(document.getElementById("adm-lng-manual").value);
+    const connectTo = document.getElementById("adm-connect-to").value;
+
+    if (!name || isNaN(lat) || isNaN(lng)) {
+      this.showToast("Nama, Latitude, Longitude wajib diisi!", "warning"); return;
+    }
+
+    const id = "POS_" + Date.now();
+    this.sites[id] = new RefugeeSite(id, name, lat, lng, 500);
+
+    // Connect to selected node or MDN by default
+    const connectId = connectTo || "MDN";
+    const connectSite = this.sites[connectId];
+    if (connectSite) {
+      // Calculate approximate distance using Haversine-lite
+      const dist = this._approxDistanceKm(lat, lng, connectSite.latitude, connectSite.longitude);
+      this.edges.push(new RoadEdge(connectId, id, dist, 1.0));
+    }
+
+    await this.saveAndRefresh();
+    this.showToast(`Posko "${name}" berhasil ditambahkan!`, "success");
+    e.target.reset();
+  },
+
+  _approxDistanceKm(lat1, lng1, lat2, lng2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return parseFloat((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
+  },
+
+  async deleteSite(id) {
+    if (id === "MDN") { this.showToast("Gudang Utama tidak dapat dihapus!", "error"); return; }
+    if (!confirm(`Hapus posko "${this.sites[id]?.siteName}"?`)) return;
+    delete this.sites[id];
+    this.edges = this.edges.filter(e => e.from !== id && e.to !== id);
+    await this.saveAndRefresh();
+    this.showToast("Posko berhasil dihapus.", "success");
+  },
+
+  // ============================================================
+  // DAMAGE MANAGEMENT
+  // ============================================================
+  async handleMarkDamage(e) {
+    e.preventDefault();
+    const street = document.getElementById("dmg-street").value.trim() || "Jalan Rusak";
+    const lat = parseFloat(document.getElementById("dmg-lat-manual").value);
+    const lng = parseFloat(document.getElementById("dmg-lng-manual").value);
+
+    if (isNaN(lat) || isNaN(lng)) {
+      this.showToast("Koordinat tidak valid!", "warning"); return;
+    }
+
+    const id = "DMG_" + Date.now();
+    this.damagePoints.push(new DamagePoint(id, street, lat, lng));
+    this.recalculateRisks();
+    await this.saveAndRefresh();
+    this.showToast("Titik kerusakan berhasil ditandai!", "success");
+    e.target.reset();
+  },
+
+  async deleteDamage(id) {
+    if (!confirm("Tandai jalan ini sebagai aman kembali?")) return;
+    this.damagePoints = this.damagePoints.filter(d => d.id !== id);
+    this.recalculateRisks();
+    await this.saveAndRefresh();
+    this.showToast("Jalan ditandai aman!", "success");
+  },
+
+  // ============================================================
+  // FIELD REPORT
+  // ============================================================
+  async handleFieldReport(e) {
+    e.preventDefault();
+    const siteId = document.getElementById("req-site").value;
+    const itemName = document.getElementById("req-item").value.trim();
+    const qty = parseInt(document.getElementById("req-qty").value) || 1;
+    const notes = document.getElementById("req-notes")?.value?.trim() || "";
+
+    if (!siteId || !itemName) {
+      this.showToast("Posko dan nama barang wajib diisi!", "warning"); return;
+    }
+
+    let item = this.inventory.find(i =>
+      i.itemName?.toLowerCase() === itemName.toLowerCase() && i.siteId === siteId
+    );
+
+    const poskoName = this.sites[siteId]?.siteName || siteId;
+
+    if (!item) {
+      const tempId = `temp_${Date.now()}`;
+      this.inventory.push(new Inventory(tempId, itemName, qty, "Unit", siteId));
+      this.showToast(`"${itemName}" ditambahkan ke ${poskoName} (${qty} unit)`, "success");
+    } else {
+      item.currentStock += qty;
+      this.showToast(`"${itemName}" di ${poskoName} +${qty}. Total: ${item.currentStock}`, "success");
+    }
+
+    await this.saveAndRefresh();
+    e.target.reset();
+  },
+
+  // ============================================================
+  // INVENTORY MANAGEMENT
+  // ============================================================
+  async updateInventory(id, action) {
+    const item = this.inventory.find(i => String(i.itemId) === String(id));
+    if (!item) { this.showToast("Item tidak ditemukan!", "error"); return; }
+
+    const qtyStr = prompt(`Update stok "${item.itemName}" (saat ini: ${item.currentStock} ${item.unit})\nMasukkan jumlah:`, "1");
+    if (qtyStr === null) return;
+
+    const qty = parseInt(qtyStr);
+    if (isNaN(qty) || qty < 0) { this.showToast("Jumlah tidak valid!", "warning"); return; }
+
+    const newStock = action === "add" ? item.currentStock + qty : item.currentStock - qty;
+    if (newStock < 0) { this.showToast(`Stok tidak cukup! (${item.currentStock})`, "error"); return; }
+
+    item.currentStock = newStock;
+
+    // Sync to DB if connected
+    if (this.dbConnected && window.SupabaseConfig?.client) {
+      try {
+        await window.SupabaseConfig.client.from("inventory")
+          .update({ current_stock: newStock })
+          .eq("item_name", item.itemName);
+      } catch (err) { console.warn("Inventory sync failed:", err); }
+    }
+
+    this.renderInventory();
+    this.saveToLocalStorage();
+    this.showToast(`Stok "${item.itemName}" diperbarui: ${newStock} ${item.unit}`, "success");
+  },
+
+  async deleteInventory(id) {
+    if (!confirm("Hapus item ini dari inventori?")) return;
+    this.inventory = this.inventory.filter(i => String(i.itemId) !== String(id));
+    await this.saveAndRefresh();
+    this.showToast("Item dihapus!", "success");
+  },
+
+  // ============================================================
+  // RENDER
+  // ============================================================
+  renderAll() {
+    // Clear map markers only
+    this.map?.eachLayer(layer => {
+      if (layer instanceof L.Marker || layer instanceof L.Circle) {
+        this.map.removeLayer(layer);
+      }
+    });
+
+    this.renderSites();
+    this.renderDamagePoints();
+    this.updateDropdowns();
+    this.renderInventory();
+    this.renderSiteTable();
+    this.renderDamageTable();
+  },
+
+  renderSites() {
+    Object.values(this.sites).forEach(s => {
+      const isMain = s.siteId === "MDN";
+      const markerIcon = isMain ? this._createMainIcon() : this._createSiteIcon();
+      const marker = L.marker([s.latitude, s.longitude], { icon: markerIcon }).addTo(this.map);
+      marker.bindPopup(`
+        <div style="font-family: 'Outfit', sans-serif; min-width: 160px;">
+          <strong style="font-size: 14px;">${isMain ? "🏢" : "🏕"} ${s.siteName}</strong><br>
+          <small style="color: #666;">ID: ${s.siteId}</small><br>
+          <small>Kapasitas: ${s.capacity} orang</small>
+        </div>
+      `);
+    });
+  },
+
+  _createMainIcon() {
+    return L.divIcon({
+      html: `<div style="background:#1e40af;color:white;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3);">🏢</div>`,
+      iconSize: [36, 36], iconAnchor: [18, 18], className: ""
+    });
+  },
+
+  _createSiteIcon() {
+    return L.divIcon({
+      html: `<div style="background:#0891b2;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3);">🏕</div>`,
+      iconSize: [30, 30], iconAnchor: [15, 15], className: ""
+    });
+  },
+
+  renderDamagePoints() {
+    this.damagePoints.forEach(dp => {
+      const dmgIcon = L.divIcon({
+        html: `<div style="background:#dc2626;color:white;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4);">🚧</div>`,
+        iconSize: [28, 28], iconAnchor: [14, 14], className: ""
+      });
+
+      L.marker([dp.latitude, dp.longitude], { icon: dmgIcon }).addTo(this.map)
+        .bindPopup(`<strong>⛔ JALAN RUSAK</strong><br>${dp.street}<br><small>Klik ✅ di panel admin untuk hapus</small>`);
+
+      L.circle([dp.latitude, dp.longitude], {
+        color: "#dc2626", weight: 1.5, fillColor: "#dc2626", fillOpacity: 0.12, radius: 3000
+      }).addTo(this.map);
+    });
+  },
+
+  updateDropdowns() {
+    const options = Object.values(this.sites)
+      .filter(s => s.siteId !== "MDN")
+      .map(s => `<option value="${s.siteId}">${s.siteName}</option>`)
+      .join("");
+
+    const allOptions = Object.values(this.sites)
+      .map(s => `<option value="${s.siteId}">${s.siteName}</option>`)
+      .join("");
+
+    const destSelect = document.getElementById("dest-select");
+    if (destSelect) destSelect.innerHTML = `<option value="">Pilih posko tujuan...</option>` + options;
+
+    const reqSite = document.getElementById("req-site");
+    if (reqSite) reqSite.innerHTML = `<option value="">Pilih posko...</option>` + options;
+
+    const admConnect = document.getElementById("adm-connect-to");
+    if (admConnect) admConnect.innerHTML = `<option value="MDN">Gudang Utama (MDN)</option>` + options;
+  },
+
+  renderInventory() {
+    const body = document.getElementById("inv-body");
+    if (!body) return;
+
+    if (!this.inventory || this.inventory.length === 0) {
+      body.innerHTML = `<tr><td colspan="6" class="empty-row">Belum ada data inventori</td></tr>`;
+      return;
+    }
+
+    body.innerHTML = this.inventory.map(i => {
+      const safeId = String(i.itemId || "").replace(/'/g, "\\'");
+      const poskoName = i.siteId && this.sites[i.siteId] ? this.sites[i.siteId].siteName : "Gudang Utama";
+      const stockClass = i.currentStock <= 0 ? "stock-empty" : i.currentStock < 20 ? "stock-low" : "stock-ok";
+
+      return `
+        <tr>
+          <td><span class="item-name">${i.itemName || "Unknown"}</span></td>
+          <td><span class="posko-badge">${poskoName}</span></td>
+          <td class="${stockClass} fw-bold">${i.currentStock}</td>
+          <td>${i.unit || "unit"}</td>
+          <td>
+            <div class="stock-actions">
+              <button onclick="controller.updateInventory('${safeId}', 'add')" class="btn-stock btn-add" title="Tambah">+</button>
+              <button onclick="controller.updateInventory('${safeId}', 'reduce')" class="btn-stock btn-reduce" title="Kurangi">−</button>
+              <button onclick="controller.deleteInventory('${safeId}')" class="btn-stock btn-del" title="Hapus">🗑</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join("");
+  },
+
+  renderSiteTable() {
+    const body = document.getElementById("site-list-body");
+    if (!body) return;
+
+    const sites = Object.values(this.sites).filter(s => s.siteId !== "MDN");
+    if (sites.length === 0) {
+      body.innerHTML = `<tr><td colspan="3" class="empty-row">Belum ada posko terdaftar</td></tr>`;
+      return;
+    }
+
+    body.innerHTML = sites.map(s => `
+      <tr>
+        <td><strong>${s.siteName}</strong></td>
+        <td><small class="coord-text">${s.latitude.toFixed(4)}, ${s.longitude.toFixed(4)}</small></td>
+        <td>
+          <button class="btn-action btn-danger-sm" onclick="controller.deleteSite('${s.siteId}')">Hapus</button>
+        </td>
+      </tr>`).join("");
+  },
+
+  renderDamageTable() {
+    const body = document.getElementById("damage-list-body");
+    if (!body) return;
+
+    if (this.damagePoints.length === 0) {
+      body.innerHTML = `<tr><td colspan="3" class="empty-row">Tidak ada laporan kerusakan</td></tr>`;
+      return;
+    }
+
+    body.innerHTML = this.damagePoints.map(d => `
+      <tr>
+        <td><strong>${d.street}</strong></td>
+        <td><small class="coord-text">${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}</small></td>
+        <td>
+          <button class="btn-action btn-success-sm" onclick="controller.deleteDamage('${d.id}')">✅ Aman</button>
+        </td>
+      </tr>`).join("");
+  },
+
+  // ============================================================
+  // PRINT REPORT
+  // ============================================================
+  prepareReport() {
+    const now = new Date();
+    const dateStr = now.toLocaleDateString("id-ID", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    document.getElementById("print-date").textContent = dateStr;
+    document.getElementById("sign-date").textContent = dateStr;
+
+    const invBody = document.getElementById("print-inv-body");
+    invBody.innerHTML = this.inventory.map(i => {
+      const posko = i.siteId && this.sites[i.siteId] ? this.sites[i.siteId].siteName : "Gudang Utama";
+      return `<tr><td>${i.itemName}</td><td>${posko}</td><td class="text-end">${i.currentStock}</td><td>${i.unit}</td></tr>`;
+    }).join("") || `<tr><td colspan="4" class="text-center text-muted">Tidak ada data</td></tr>`;
+
+    const siteBody = document.getElementById("print-site-body");
+    siteBody.innerHTML = Object.values(this.sites).map(s =>
+      `<tr><td>${s.siteId}</td><td>${s.siteName}</td><td>${s.latitude.toFixed(4)}, ${s.longitude.toFixed(4)}</td></tr>`
+    ).join("");
+
+    const dmgBody = document.getElementById("print-dmg-body");
+    dmgBody.innerHTML = this.damagePoints.map(d =>
+      `<tr><td>${d.street}</td><td>${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}</td><td><span style="color:red">Rusak</span></td></tr>`
+    ).join("") || `<tr><td colspan="3" class="text-center text-muted">Tidak ada kerusakan</td></tr>`;
+
+    const routeText = document.getElementById("route-info")?.innerText || "Belum ada rute yang dihitung.";
+    document.getElementById("print-route-info").textContent = routeText;
+
+    setTimeout(() => window.print(), 100);
+  },
+
+  async syncData() {
+    this.showToast("Menyinkronkan data...", "info");
+    try {
+      await this.syncToSupabase();
+      this.showToast("Data berhasil disinkronisasi!", "success");
+    } catch (err) {
+      this.showToast("Sinkronisasi gagal: " + (err.message || "Error"), "error");
+    }
+  },
+
+  // ============================================================
+  // TOAST NOTIFICATION
+  // ============================================================
+  showToast(message, type = "info") {
+    const container = document.getElementById("toast-container");
+    if (!container) return;
+
+    const icons = { success: "✅", error: "❌", warning: "⚠️", info: "ℹ️" };
+    const colors = {
+      success: "#22c55e", error: "#ef4444", warning: "#f59e0b", info: "#3b82f6"
+    };
+
+    const toast = document.createElement("div");
+    toast.className = "toast-item";
+    toast.style.borderLeft = `4px solid ${colors[type]}`;
+    toast.innerHTML = `<span>${icons[type]}</span> <span>${message}</span>`;
+
+    container.appendChild(toast);
+    setTimeout(() => toast.classList.add("toast-show"), 10);
+    setTimeout(() => {
+      toast.classList.remove("toast-show");
+      setTimeout(() => toast.remove(), 300);
+    }, 3500);
+  },
+};
+
+// Tab switching
+function showTab(tabId) {
+  document.querySelectorAll(".tab-content").forEach(t => t.classList.remove("active"));
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+  const tab = document.getElementById("tab-" + tabId);
+  if (tab) tab.classList.add("active");
+  const btn = document.querySelector(`[data-tab="${tabId}"]`);
+  if (btn) btn.classList.add("active");
+
+  // Refresh map when switching to koordinator
+  if (tabId === "koordinator" && controller.map) {
+    setTimeout(() => controller.map.invalidateSize(), 200);
+  }
+}
+
+window.controller = controller;
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => controller.init());
+} else {
+  controller.init();
+}
