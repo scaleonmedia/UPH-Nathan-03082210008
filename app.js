@@ -377,47 +377,43 @@ const controller = {
     routeInstr.innerHTML = "";
     routeInstr.style.display = "none";
 
-    // Always use ORS API for accurate road-following routes
+    // Update edge risk factors based on current damage points (for graph-based fallback)
+    this.recalculateRisks();
+
+    // Try ORS with danger avoidance strategies
     try {
       const result = await this._orsRouteWithDangerAvoidance(start, destination);
       if (result) return;
     } catch (err) {
-      console.warn("ORS failed:", err.message);
+      console.warn("ORS routing failed, using Dijkstra fallback:", err.message);
     }
 
-    // Fallback: graph-based Dijkstra (will show straight lines between nodes)
+    // Fallback: graph-based Dijkstra with K-shortest paths
     this._dijkstraRoute(start, destination, destId);
   },
 
   async _orsRouteWithDangerAvoidance(start, destination) {
-    const offset = 0.004; // ~400m radius avoidance for danger zones
+    const damageRadius = 0.004; // ~400m avoidance radius
 
-    // Build avoidance polygons from damage points with larger radius
+    // Build circular avoidance polygons from damage points
     const avoidPolygons = this.damagePoints.map(dp => {
-      // Create a circular-ish polygon around damage point
       const coords = [];
-      const radius = offset;
       for (let i = 0; i <= 16; i++) {
         const angle = (i / 16) * 2 * Math.PI;
         coords.push([
-          dp.longitude + radius * Math.cos(angle),
-          dp.latitude + radius * Math.sin(angle)
+          dp.longitude + damageRadius * Math.cos(angle),
+          dp.latitude + damageRadius * Math.sin(angle)
         ]);
       }
-      coords.push(coords[0]); // Close the polygon
+      coords.push(coords[0]);
       return coords;
     });
 
-    // Collect all alternative routes
     const allRoutes = [];
+    const seenRoutes = new Set(); // deduplicate by route signature
 
-    // Try multiple profiles for alternative routes
-    const profiles = [
-      { name: 'driving-car', label: 'Mobil' },
-      { name: 'driving-hgv', label: 'Truk' },
-    ];
-
-    for (const profile of profiles) {
+    // Strategy 1: Normal routes with avoid_polygons (up to 3 attempts)
+    for (let attempt = 0; attempt < 3; attempt++) {
       const body = {
         coordinates: [
           [start.longitude, start.latitude],
@@ -427,52 +423,96 @@ const controller = {
         format: "geojson",
       };
 
-      // Add avoidance polygons
-      if (avoidPolygons.length > 0) {
-        body.options = {
-          avoid_polygons: {
-            type: "MultiPolygon",
-            coordinates: avoidPolygons.map(p => [p])
-          }
-        };
+      if (avoidPolygons.length > 0 && attempt === 0) {
+        body.options = { avoid_polygons: { type: "MultiPolygon", coordinates: avoidPolygons.map(p => [p]) } };
       }
 
       try {
-        const resp = await fetch(`https://api.openrouteservice.org/v2/directions/${profile.name}/geojson`, {
+        const resp = await fetch("https://api.openrouteservice.org/v2/directions/driving-car/geojson", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": this.ORS_TOKEN,
-          },
+          headers: { "Content-Type": "application/json", "Authorization": this.ORS_TOKEN },
           body: JSON.stringify(body)
         });
 
         if (!resp.ok) {
           const errText = await resp.text();
-          if (errText.includes("2010") || errText.includes("not found") || errText.includes("Unable")) {
-            continue;
-          }
+          if (errText.includes("2010") || errText.includes("not found") || errText.includes("Unable")) break;
         }
 
         const data = await resp.json();
-        const routeCoords = data.features[0].geometry.coordinates;
-        const passesDamage = this._checkRouteThroughDamage(routeCoords);
-        const summary = data.features[0].properties.summary;
+        if (!data.features?.[0]) break;
 
-        allRoutes.push({
-          data,
-          status: passesDamage ? 'emergency' : 'safe',
-          distance: summary.distance,
-          duration: summary.duration,
-          profile: profile.label,
-          passesDamage
-        });
+        const routeCoords = data.features[0].geometry.coordinates;
+        const passingDamage = this._checkRouteThroughDamage(routeCoords);
+        const summary = data.features[0].properties.summary;
+        const routeKey = `${Math.round(summary.distance / 500)}-${Math.round(summary.duration / 60)}`;
+
+        if (!seenRoutes.has(routeKey)) {
+          seenRoutes.add(routeKey);
+          allRoutes.push({
+            data,
+            status: passingDamage.length > 0 ? 'emergency' : 'safe',
+            distance: summary.distance,
+            duration: summary.duration,
+            profile: 'Mobil' + (attempt > 0 ? ` (Alt ${attempt + 1})` : ''),
+            passesDamage: passingDamage.length > 0,
+            passingDamagePoints: passingDamage
+          });
+        }
       } catch (err) {
-        console.warn(`Profile ${profile.name} failed:`, err.message);
+        console.warn("ORS attempt", attempt, "failed:", err.message);
+        break; // Stop trying if we get an error
       }
     }
 
-    // Try with avoid_features for more alternatives
+    // Strategy 2: If all routes pass through danger, find detour waypoints and reroute
+    const routesThroughDanger = allRoutes.filter(r => r.passesDamage);
+    if (routesThroughDanger.length > 0 && this.damagePoints.length > 0) {
+      // Compute detour waypoints that go around danger zones
+      const detourWaypoints = this._computeDetourWaypoints(start, destination);
+      if (detourWaypoints.length > 0) {
+        const body = {
+          coordinates: [
+            [start.longitude, start.latitude],
+            ...detourWaypoints.map(wp => [wp.lng, wp.lat]),
+            [destination.longitude, destination.latitude]
+          ],
+          instructions: true,
+          format: "geojson",
+        };
+
+        try {
+          const resp = await fetch("https://api.openrouteservice.org/v2/directions/driving-car/geojson", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": this.ORS_TOKEN },
+            body: JSON.stringify(body)
+          });
+
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data.features?.[0]) {
+              const routeCoords = data.features[0].geometry.coordinates;
+              const passingDamage = this._checkRouteThroughDamage(routeCoords);
+              const summary = data.features[0].properties.summary;
+
+              allRoutes.push({
+                data,
+                status: passingDamage.length > 0 ? 'emergency' : 'safe',
+                distance: summary.distance,
+                duration: summary.duration,
+                profile: 'Via Jalur Alternatif',
+                passesDamage: passingDamage.length > 0,
+                passingDamagePoints: passingDamage
+              });
+            }
+          }
+        } catch (err) {
+          console.warn("ORS detour route failed:", err.message);
+        }
+      }
+    }
+
+    // Strategy 3: Try via avoiding tollways and ferries for different paths
     for (const avoidFeature of ['tollways', 'ferries']) {
       const body = {
         coordinates: [
@@ -481,42 +521,36 @@ const controller = {
         ],
         instructions: true,
         format: "geojson",
-        options: {
-          avoid_features: [avoidFeature]
-        }
+        options: { avoid_features: [avoidFeature] }
       };
 
       try {
         const resp = await fetch("https://api.openrouteservice.org/v2/directions/driving-car/geojson", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": this.ORS_TOKEN,
-          },
+          headers: { "Content-Type": "application/json", "Authorization": this.ORS_TOKEN },
           body: JSON.stringify(body)
         });
 
         if (resp.ok) {
           const data = await resp.json();
-          const routeCoords = data.features[0].geometry.coordinates;
-          const passesDamage = this._checkRouteThroughDamage(routeCoords);
-          const summary = data.features[0].properties.summary;
+          if (data.features?.[0]) {
+            const routeCoords = data.features[0].geometry.coordinates;
+            const passingDamage = this._checkRouteThroughDamage(routeCoords);
+            const summary = data.features[0].properties.summary;
+            const routeKey = `${Math.round(summary.distance / 500)}-${Math.round(summary.duration / 60)}`;
 
-          // Check for duplicate
-          const isDuplicate = allRoutes.some(r =>
-            Math.abs(r.distance - summary.distance) < 100 &&
-            Math.abs(r.duration - summary.duration) < 60
-          );
-
-          if (!isDuplicate) {
-            allRoutes.push({
-              data,
-              status: passesDamage ? 'emergency' : 'safe',
-              distance: summary.distance,
-              duration: summary.duration,
-              profile: `Via ${avoidFeature === 'tollways' ? 'non-tol' : 'non-feri'}`,
-              passesDamage
-            });
+            if (!seenRoutes.has(routeKey)) {
+              seenRoutes.add(routeKey);
+              allRoutes.push({
+                data,
+                status: passingDamage.length > 0 ? 'emergency' : 'safe',
+                distance: summary.distance,
+                duration: summary.duration,
+                profile: `Via ${avoidFeature === 'tollways' ? 'non-tol' : 'non-feri'}`,
+                passesDamage: passingDamage.length > 0,
+                passingDamagePoints: passingDamage
+              });
+            }
           }
         }
       } catch (_) {}
@@ -526,7 +560,6 @@ const controller = {
       throw new Error("No route found");
     }
 
-    // Store all routes for user selection
     this.allAlternativeRoutes = allRoutes;
 
     // Sort: safe routes first, then by distance
@@ -536,9 +569,66 @@ const controller = {
       return a.distance - b.distance;
     });
 
-    // Show route selection UI
     this._drawAlternativeRoutes(allRoutes, start, destination);
     return true;
+  },
+
+  _computeDetourWaypoints(start, destination) {
+    if (this.damagePoints.length === 0) return [];
+
+    // Find the danger zone that the direct route passes through
+    const directLine = { from: { lng: start.longitude, lat: start.latitude }, to: { lng: destination.longitude, lat: destination.latitude } };
+
+    // Find which damage point is closest to the direct line
+    let closestDmg = null;
+    let minDist = Infinity;
+    for (const dp of this.damagePoints) {
+      const dist = this._pointToSegmentDistance(dp.longitude, dp.latitude, directLine.from.lng, directLine.from.lat, directLine.to.lng, directLine.to.lat);
+      if (dist < minDist) {
+        minDist = dist;
+        closestDmg = dp;
+      }
+    }
+
+    if (!closestDmg || minDist > 0.1) return [];
+
+    // Compute perpendicular offset to go around
+    const dx = directLine.to.lng - directLine.from.lng;
+    const dy = directLine.to.lat - directLine.from.lat;
+    const lineLen = Math.sqrt(dx * dx + dy * dy);
+    if (lineLen < 0.001) return [];
+
+    // Find the closest point on the line to the damage point
+    const t = Math.max(0, Math.min(1, ((closestDmg.longitude - directLine.from.lng) * dx + (closestDmg.latitude - directLine.from.lat) * dy) / (lineLen * lineLen)));
+    const closestX = directLine.from.lng + t * dx;
+    const closestY = directLine.from.lat + t * dy;
+
+    // Perpendicular direction
+    const perpX = -dy / lineLen;
+    const perpY = dx / lineLen;
+
+    // Determine which side is better (check both sides)
+    const offset = 0.03; // ~3km offset
+    const waypointA = {
+      lng: closestX + perpX * offset,
+      lat: closestY + perpY * offset
+    };
+    const waypointB = {
+      lng: closestX - perpX * offset,
+      lat: closestY - perpY * offset
+    };
+
+    // Choose side with less total damage proximity
+    const scoreA = this.damagePoints.reduce((sum, dp) => sum + this._pointToSegmentDistance(dp.longitude, dp.latitude, start.longitude, start.latitude, waypointA.lng, waypointA.lat) + this._pointToSegmentDistance(dp.longitude, dp.latitude, waypointA.lng, waypointA.lat, destination.longitude, destination.lat), 0);
+    const scoreB = this.damagePoints.reduce((sum, dp) => sum + this._pointToSegmentDistance(dp.longitude, dp.latitude, start.longitude, start.latitude, waypointB.lng, waypointB.lat) + this._pointToSegmentDistance(dp.longitude, dp.latitude, waypointB.lng, waypointB.lat, destination.longitude, destination.lat), 0);
+
+    const chosen = scoreA <= scoreB ? waypointA : waypointB;
+
+    // Clamp waypoint to reasonable bounds around Sumatra
+    chosen.lng = Math.max(97.0, Math.min(104.0, chosen.lng));
+    chosen.lat = Math.max(0.5, Math.min(4.5, chosen.lat));
+
+    return [chosen];
   },
 
   async _orsRoute(start, destination) {
@@ -622,14 +712,34 @@ const controller = {
   },
 
   _checkRouteThroughDamage(coords) {
-    const threshold = 0.005; // ~550m threshold
-    for (const [lng, lat] of coords) {
-      for (const dp of this.damagePoints) {
-        const d = Math.sqrt((lng - dp.longitude) ** 2 + (lat - dp.latitude) ** 2);
-        if (d < threshold) return true;
+    const threshold = 0.003; // ~330m threshold for point-to-route distance
+    const passingDamagePoints = [];
+
+    for (const dp of this.damagePoints) {
+      let minDist = Infinity;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const [lng1, lat1] = coords[i];
+        const [lng2, lat2] = coords[i + 1];
+        // Point-to-line-segment distance
+        const dist = this._pointToSegmentDistance(dp.longitude, dp.latitude, lng1, lat1, lng2, lat2);
+        minDist = Math.min(minDist, dist);
+        if (minDist < threshold) break;
+      }
+      if (minDist < threshold) {
+        passingDamagePoints.push(dp);
       }
     }
-    return false;
+    return passingDamagePoints;
+  },
+
+  _pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    if (dx === 0 && dy === 0) return Math.sqrt((px - x1) ** 2 + (py - y1) ** 2);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)));
+    const nearX = x1 + t * dx;
+    const nearY = y1 + t * dy;
+    return Math.sqrt((px - nearX) ** 2 + (py - nearY) ** 2);
   },
 
   _drawORSRoute(data, start, dest, status) {
@@ -805,6 +915,14 @@ const controller = {
     };
     const sc = statusConfig[route.status] || statusConfig.safe;
 
+    let damageWarning = '';
+    if (route.passesDamage && route.passingDamagePoints && route.passingDamagePoints.length > 0) {
+      const dmgNames = route.passingDamagePoints.map(dp => dp.street).join(', ');
+      damageWarning = `<div class="route-warning"><i class="fas fa-triangle-exclamation"></i> Melewati area kerusakan: <strong>${dmgNames}</strong>. Gunakan dengan hati-hati atau pilih rute alternatif.</div>`;
+    } else if (route.passesDamage) {
+      damageWarning = `<div class="route-warning"><i class="fas fa-triangle-exclamation"></i> Jalur ini melewati area kerusakan. Gunakan dengan hati-hati.</div>`;
+    }
+
     document.getElementById("route-info").innerHTML = `
       <div class="route-result">
         <div class="route-badge ${sc.cls}">${sc.icon} ${sc.label}</div>
@@ -816,7 +934,7 @@ const controller = {
           </div>
           <small class="route-profile-tag">${route.profile}</small>
         </div>
-        ${route.passesDamage ? `<div class="route-warning">⚠️ Jalur ini melewati area kerusakan. Gunakan dengan hati-hati.</div>` : ""}
+        ${damageWarning}
         <button class="btn btn-sm btn-outline mt-2" onclick="controller.showAllRoutes()">← Kembali ke pilihan rute</button>
       </div>
     `;
