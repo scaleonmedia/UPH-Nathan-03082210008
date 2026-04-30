@@ -505,7 +505,32 @@ const controller = {
       return;
     }
 
-    // No safe route found
+    // Strategy 4: Always show emergency route even if it passes through damage
+    // Use Dijkstra without avoiding blocked edges
+    const graph = new RoadGraph();
+    Object.keys(this.sites).forEach(id => {
+      const s = this.sites[id];
+      graph.addNode(id, s.latitude, s.longitude);
+    });
+    this.edges.forEach(edge => graph.addEdge(edge));
+
+    const algo = new DijkstraAlgorithm(graph);
+    const emergencyResult = algo.computeShortestPath("MDN", destId, false);
+
+    if (emergencyResult.reachable && emergencyResult.path.length > 0) {
+      // Show emergency route with red dashed line
+      const result = {
+        status: 'emergency',
+        primary: emergencyResult,
+        relayNodes: [],
+        alternatives: [],
+        message: 'Rute darurat - melewati area rusak'
+      };
+      this._renderDijkstraResult(result, start, destination);
+      return;
+    }
+
+    // Truly isolated - no route at all (graph-based routing also fails)
     this._showIsolatedMessage(destination);
   },
 
@@ -581,7 +606,19 @@ const controller = {
       }
     }
 
-    return null; // No safe OSRM route found
+    // 3. No safe route found - return direct route as emergency (still show it with red dashed line)
+    if (directRoute) {
+      return {
+        data: this._buildOSRMRouteData(directRoute),
+        status: 'emergency',
+        distance: directRoute.distance,
+        duration: directRoute.duration,
+        profile: 'Rute Langsung (Darurat)',
+        passesDamage: true
+      };
+    }
+
+    return null; // No OSRM route found at all
   },
 
   // ============================================================
@@ -673,7 +710,11 @@ const controller = {
       return safeResult;
     }
 
-    // If direct path is not safe, find relay path
+    // If direct path is not safe, still return it as emergency route
+    if (safeResult.status === 'emergency' && safeResult.primary) {
+      return safeResult;
+    }
+
     return null;
   },
 
@@ -767,8 +808,16 @@ const controller = {
 
     const geoData = routeData.data;
 
+    // Draw route with dashed red line if it passes through damage
+    const isDanger = routeData.status === 'emergency' || routeData.passesDamage;
     this.currentRouteLayer = L.geoJSON(geoData, {
-      style: { color, weight: 6, opacity: 0.9, lineCap: "round" }
+      style: {
+        color,
+        weight: 6,
+        opacity: 0.9,
+        dashArray: isDanger ? "10,8" : "",
+        lineCap: "round"
+      }
     }).addTo(this.map);
 
     this.map.fitBounds(this.currentRouteLayer.getBounds(), { padding: [60, 60] });
@@ -781,9 +830,13 @@ const controller = {
     const distKm = (routeData.distance / 1000).toFixed(1);
     const durMin = Math.round(routeData.duration / 60);
 
+    const isDangerRoute = routeData.status === 'emergency' || routeData.passesDamage;
     document.getElementById("route-info").innerHTML = `
       <div class="route-result">
-        <div class="route-badge badge-safe"><i class="fas fa-check-circle"></i> RUTE AMAN DITEMUKAN</div>
+        <div class="route-badge ${isDangerRoute ? 'badge-danger' : 'badge-safe'}">
+          <i class="fas ${isDangerRoute ? 'fa-triangle-exclamation' : 'fa-check-circle'}"></i>
+          ${isDangerRoute ? 'RUTE DARURAT' : 'RUTE AMAN DITEMUKAN'}
+        </div>
         <div class="route-detail">
           <span class="route-from-to">${start.siteName} → ${destination.siteName}</span>
           <div class="route-stats">
@@ -792,23 +845,85 @@ const controller = {
           </div>
           <small class="route-profile-tag">${routeData.profile}</small>
         </div>
-        <div class="route-note">Rute避开 semua zona kerusakan</div>
+        ${isDangerRoute ? '<div class="route-warning"><i class="fas fa-triangle-exclamation"></i> Rute ini melewati area kerusakan. Gunakan dengan hati-hati.</div>' : '<div class="route-note">Rute避开 semua zona kerusakan</div>'}
       </div>
     `;
 
-    this._renderRouteInstructions(geoData, false);
+    this._renderRouteInstructions(geoData, isDangerRoute);
   },
 
   // ============================================================
-  // SHOW ISOLATED MESSAGE
+  // SHOW EMERGENCY ROUTE (when no safe route exists)
   // ============================================================
   _showIsolatedMessage(destination) {
+    // Even if destination seems isolated, still recommend the emergency route
+    const start = this.sites["MDN"];
+
+    // Try to find any route using Dijkstra without avoiding blocked edges
+    const graph = new RoadGraph();
+    Object.keys(this.sites).forEach(id => {
+      const s = this.sites[id];
+      graph.addNode(id, s.latitude, s.longitude);
+    });
+    this.edges.forEach(edge => graph.addEdge(edge));
+
+    const algo = new DijkstraAlgorithm(graph);
+    const result = algo.computeShortestPath("MDN", destination.siteId, false);
+
+    if (result.reachable && result.path.length > 0) {
+      // Draw emergency route with red dashed line
+      const latLngs = result.path.map(id => {
+        const s = this.sites[id];
+        return s ? [s.latitude, s.longitude] : null;
+      }).filter(Boolean);
+
+      if (latLngs.length > 1) {
+        this.currentRouteLayer = L.polyline(latLngs, {
+          color: "#ef4444",
+          weight: 6,
+          opacity: 0.9,
+          dashArray: "10,8",
+          lineCap: "round"
+        }).addTo(this.map);
+
+        this.map.fitBounds(this.currentRouteLayer.getBounds(), { padding: [60, 60] });
+        this.currentRouteCoords = latLngs;
+
+        const pathNames = result.path.map(id => this.sites[id]?.siteName || id).join(" → ");
+        const distKm = result.distanceKm.toFixed(1);
+
+        document.getElementById("route-info").innerHTML = `
+          <div class="route-result">
+            <div class="route-badge badge-danger">
+              <i class="fas fa-triangle-exclamation"></i> RUTE DARURAT
+            </div>
+            <div class="route-detail">
+              <span class="route-from-to">${start.siteName} → ${destination.siteName}</span>
+              <div class="route-path-nodes"><i class="fas fa-location-dot"></i> ${pathNames}</div>
+              <div class="route-stats">
+                <span><i class="fas fa-road"></i> ${distKm} km</span>
+                <span><i class="fas fa-list"></i> ${result.path.length - 1} segmen</span>
+              </div>
+            </div>
+            <div class="route-warning">
+              <i class="fas fa-triangle-exclamation"></i> <strong>PERINGATAN:</strong> Semua jalur aman terblokir.
+              Rute ini melewati area kerusakan - evaluasi kondisi lapangan sebelum berangkat!
+            </div>
+          </div>
+        `;
+
+        document.getElementById("route-instructions").style.display = "none";
+        return;
+      }
+    }
+
+    // Truly isolated - no route at all
     document.getElementById("route-info").innerHTML = `
       <div class="route-result">
         <div class="route-badge badge-danger"><i class="fas fa-times-circle"></i> TERISOLIR</div>
         <div class="route-detail">
           <span>Tidak dapat menjangkau ${destination.siteName}</span>
-          <p class="route-warning mt-2">Semua jalur terblokir. Pertimbangkan distribusi dari posko terdekat.</p>
+          <p class="route-warning mt-2">Semua jalur terblokir. Pertimbangkan distribusi udara atau dari posko terdekat.</p>
         </div>
       </div>
     `;
@@ -1426,16 +1541,41 @@ const controller = {
   },
 
   _renderDijkstraResult(result, start, dest) {
+    // Even if isolated, try to show emergency route
     if (!result.primary && result.status === "isolated") {
-      document.getElementById("route-info").innerHTML = `
-        <div class="route-result">
-          <div class="route-badge badge-danger"><i class="fas fa-times-circle"></i> TERISOLIR</div>
-          <div class="route-detail">
-            <span>Tidak dapat menjangkau ${dest.siteName}</span>
-            <p class="route-warning mt-2">Semua jalur menuju tujuan terputus. Pertimbangkan jalur udara atau bantuan dari luar.</p>
-          </div>
-        </div>`;
-      return;
+      // Try to find any route ignoring blocked edges
+      const graph = new RoadGraph();
+      Object.keys(this.sites).forEach(id => {
+        const s = this.sites[id];
+        graph.addNode(id, s.latitude, s.longitude);
+      });
+      this.edges.forEach(edge => graph.addEdge(edge));
+
+      const algo = new DijkstraAlgorithm(graph);
+      const destId = dest.siteId;
+      const emergencyResult = algo.computeShortestPath("MDN", destId, false);
+
+      if (emergencyResult.reachable && emergencyResult.path.length > 0) {
+        // Show emergency route with red dashed line
+        result = {
+          status: 'emergency',
+          primary: emergencyResult,
+          relayNodes: [],
+          alternatives: [],
+          message: 'Rute darurat melewati area rusak'
+        };
+      } else {
+        // Truly isolated - no route at all
+        document.getElementById("route-info").innerHTML = `
+          <div class="route-result">
+            <div class="route-badge badge-danger"><i class="fas fa-times-circle"></i> TERISOLIR</div>
+            <div class="route-detail">
+              <span>Tidak dapat menjangkau ${dest.siteName}</span>
+              <p class="route-warning mt-2">Semua jalur menuju tujuan terputus. Pertimbangkan jalur udara atau bantuan dari luar.</p>
+            </div>
+          </div>`;
+        return;
+      }
     }
 
     const { path, distanceKm } = result.primary;
