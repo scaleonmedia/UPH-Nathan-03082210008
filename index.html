@@ -1,1462 +1,2862 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIM Logistik Bencana — BPBD Sumatera Utara</title>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SIM Logistik Bencana — BPBD Sumatera Utara</title>
 
-  <!-- Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <!-- Fonts -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
 
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    <!-- Font Awesome -->
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+    />
 
-  <!-- Leaflet -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Leaflet -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
 
-  <!-- Supabase -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <style>
-    /* ===== RESET & BASE ===== */
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --bg: #0a0f1e;
-      --bg2: #0d1424;
-      --bg3: #111827;
-      --surface: #1a2035;
-      --surface2: #1e2840;
-      --border: #1e2d4a;
-      --border2: #243350;
-      --primary: #3b82f6;
-      --primary-dim: rgba(59,130,246,0.15);
-      --accent: #06b6d4;
-      --accent-dim: rgba(6,182,212,0.12);
-      --success: #22c55e;
-      --success-dim: rgba(34,197,94,0.12);
-      --warning: #f59e0b;
-      --warning-dim: rgba(245,158,11,0.12);
-      --danger: #ef4444;
-      --danger-dim: rgba(239,68,68,0.12);
-      --text: #e2e8f0;
-      --text2: #94a3b8;
-      --text3: #64748b;
-      --sidebar-w: 260px;
-      --radius: 12px;
-      --radius-sm: 8px;
-      --shadow: 0 4px 24px rgba(0,0,0,0.4);
-      --shadow-lg: 0 8px 48px rgba(0,0,0,0.5);
-    }
-
-    html, body {
-      height: 100%;
-      font-family: 'Outfit', sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      font-size: 14px;
-      line-height: 1.6;
-      overflow: hidden;
-    }
-
-    /* ===== SCROLLBAR ===== */
-    ::-webkit-scrollbar { width: 5px; height: 5px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 10px; }
-
-    /* ===== LOADING OVERLAY ===== */
-    #loading-overlay {
-      position: fixed; inset: 0; z-index: 99999;
-      background: var(--bg);
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 20px; transition: opacity 0.5s;
-    }
-    #loading-overlay.hidden { opacity: 0; pointer-events: none; }
-    .loading-logo {
-      width: 72px; height: 72px; border-radius: 20px;
-      background: linear-gradient(135deg, var(--primary), var(--accent));
-      display: flex; align-items: center; justify-content: center;
-      font-size: 32px; box-shadow: 0 0 40px rgba(59,130,246,0.4);
-    }
-    .loading-spinner {
-      width: 40px; height: 40px; border-radius: 50%;
-      border: 3px solid var(--border2);
-      border-top-color: var(--primary);
-      animation: spin 0.8s linear infinite;
-    }
-    #loading-text { color: var(--text2); font-size: 13px; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* ===== LOGIN OVERLAY ===== */
-    #login-overlay {
-      position: fixed; inset: 0; z-index: 9999;
-      display: flex; align-items: stretch;
-      transition: opacity 0.4s, transform 0.4s;
-    }
-    #login-overlay.hidden { opacity: 0; pointer-events: none; }
-
-    /* Left panel - Image */
-    .login-visual {
-      flex: 1;
-      position: relative; overflow: hidden;
-      display: flex; flex-direction: column; justify-content: flex-end;
-      padding: 48px;
-    }
-    .login-visual-bg {
-      position: absolute; inset: 0;
-      background-image: url('https://images.unsplash.com/photo-1581059686229-de26e6ae5dc4?q=80&w=1744&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D');
-      background-size: cover; background-position: center;
-    }
-    .login-visual-overlay {
-      position: absolute; inset: 0;
-      background: linear-gradient(to top, rgba(3,7,18,0.95) 0%, rgba(3,7,18,0.5) 50%, rgba(3,7,18,0.2) 100%);
-    }
-    .login-visual-content { position: relative; z-index: 1; }
-    .login-visual-badge {
-      display: inline-flex; align-items: center; gap: 8px;
-      background: rgba(59,130,246,0.2); border: 1px solid rgba(59,130,246,0.4);
-      padding: 6px 14px; border-radius: 100px; font-size: 12px; color: var(--accent);
-      margin-bottom: 20px; backdrop-filter: blur(8px);
-    }
-    .login-visual-title {
-      font-size: 36px; font-weight: 800; line-height: 1.2;
-      color: white; margin-bottom: 12px;
-    }
-    .login-visual-sub { color: rgba(255,255,255,0.65); font-size: 15px; max-width: 420px; }
-    .login-visual-stats {
-      display: flex; gap: 32px; margin-top: 32px;
-    }
-    .login-stat { }
-    .login-stat-num { font-size: 28px; font-weight: 700; color: white; }
-    .login-stat-label { font-size: 12px; color: rgba(255,255,255,0.5); margin-top: 2px; }
-
-    /* Right panel - Form */
-    .login-form-panel {
-      width: 460px; flex-shrink: 0;
-      background: var(--bg2);
-      display: flex; flex-direction: column; justify-content: center;
-      padding: 48px 40px;
-      border-left: 1px solid var(--border);
-      overflow-y: auto;
-    }
-    .login-form-logo {
-      display: flex; align-items: center; gap: 12px; margin-bottom: 40px;
-    }
-    .login-form-logo-icon {
-      width: 44px; height: 44px; border-radius: 12px;
-      background: linear-gradient(135deg, var(--primary), var(--accent));
-      display: flex; align-items: center; justify-content: center; font-size: 20px;
-    }
-    .login-form-logo-text { }
-    .login-form-logo-title { font-size: 16px; font-weight: 700; color: var(--text); }
-    .login-form-logo-sub { font-size: 11px; color: var(--text3); }
-
-    .login-heading { font-size: 26px; font-weight: 800; color: var(--text); margin-bottom: 6px; }
-    .login-subheading { color: var(--text2); font-size: 14px; margin-bottom: 32px; }
-
-    .form-group { margin-bottom: 20px; }
-    .form-label {
-      display: block; font-size: 12px; font-weight: 600;
-      color: var(--text2); letter-spacing: 0.05em; text-transform: uppercase;
-      margin-bottom: 8px;
-    }
-    .form-control {
-      width: 100%; padding: 12px 16px;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius-sm); color: var(--text);
-      font-family: 'Outfit', sans-serif; font-size: 14px;
-      transition: border-color 0.2s, box-shadow 0.2s;
-      outline: none;
-    }
-    .form-control:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px var(--primary-dim);
-    }
-    .form-control option { background: var(--surface); }
-
-    .btn-login {
-      width: 100%; padding: 14px;
-      background: linear-gradient(135deg, var(--primary), #6366f1);
-      border: none; border-radius: var(--radius-sm);
-      color: white; font-family: 'Outfit', sans-serif;
-      font-size: 15px; font-weight: 700; letter-spacing: 0.03em;
-      cursor: pointer; transition: transform 0.15s, box-shadow 0.15s;
-      box-shadow: 0 4px 20px rgba(59,130,246,0.4);
-    }
-    .btn-login:hover { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(59,130,246,0.5); }
-    .btn-login:active { transform: translateY(0); }
-
-    .login-divider {
-      display: flex; align-items: center; gap: 12px;
-      color: var(--text3); font-size: 12px; margin: 20px 0;
-    }
-    .login-divider::before, .login-divider::after {
-      content: ''; flex: 1; height: 1px; background: var(--border);
-    }
-
-    .change-pass-toggle {
-      background: none; border: 1px solid var(--border);
-      color: var(--text2); font-size: 12px; padding: 8px 16px;
-      border-radius: 6px; cursor: pointer; width: 100%;
-      font-family: 'Outfit', sans-serif; transition: all 0.2s;
-    }
-    .change-pass-toggle:hover { border-color: var(--primary); color: var(--primary); }
-
-    .change-pass-section {
-      background: var(--surface); border-radius: var(--radius-sm);
-      border: 1px solid var(--border); padding: 16px; margin-top: 12px;
-    }
-    .d-none { display: none !important; }
-
-    .login-footer { color: var(--text3); font-size: 11px; margin-top: 32px; text-align: center; }
-
-    /* Shake animation */
-    @keyframes shake {
-      0%, 100% { transform: translateX(0); }
-      20% { transform: translateX(-8px); }
-      40% { transform: translateX(8px); }
-      60% { transform: translateX(-5px); }
-      80% { transform: translateX(5px); }
-    }
-    .shake { animation: shake 0.5s ease; }
-
-    /* ===== APP LAYOUT ===== */
-    #app-layout {
-      display: flex; height: 100vh; overflow: hidden;
-    }
-    #app-layout.hidden { display: none !important; }
-
-    /* ===== SIDEBAR ===== */
-    .sidebar {
-      width: var(--sidebar-w); flex-shrink: 0;
-      background: var(--surface);
-      border-right: 1px solid var(--border);
-      display: flex; flex-direction: column;
-      overflow: hidden;
-    }
-    .sidebar-header {
-      padding: 20px;
-      border-bottom: 1px solid var(--border);
-    }
-    .sidebar-logo {
-      display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
-    }
-    .sidebar-logo-icon {
-      width: 38px; height: 38px; border-radius: 10px;
-      background: linear-gradient(135deg, var(--primary), var(--accent));
-      display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0;
-    }
-    .sidebar-logo-title { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.3; }
-    .sidebar-logo-sub { font-size: 10px; color: var(--text3); }
-
-    .user-badge {
-      display: flex; align-items: center; gap: 8px;
-      background: var(--surface2); border-radius: 8px; padding: 8px 10px;
-    }
-    .user-avatar {
-      width: 28px; height: 28px; border-radius: 8px;
-      background: linear-gradient(135deg, var(--warning), #f97316);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 12px; flex-shrink: 0;
-    }
-    .user-name { font-size: 12px; font-weight: 600; color: var(--text); }
-    .user-role { font-size: 10px; color: var(--warning); font-weight: 500; }
-
-    .sidebar-nav { flex: 1; padding: 16px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-
-    .nav-section-label {
-      font-size: 10px; font-weight: 700; color: var(--text3);
-      text-transform: uppercase; letter-spacing: 0.1em;
-      padding: 8px 8px 4px;
-    }
-
-    .sidebar-nav-item { }
-    .nav-btn {
-      width: 100%; display: flex; align-items: center; gap: 10px;
-      padding: 10px 12px; border-radius: var(--radius-sm);
-      background: none; border: none; color: var(--text2);
-      font-family: 'Outfit', sans-serif; font-size: 13px; font-weight: 500;
-      cursor: pointer; transition: all 0.15s; text-align: left;
-    }
-    .nav-btn:hover { background: var(--surface2); color: var(--text); }
-    .nav-btn.active {
-      background: var(--primary-dim);
-      color: var(--primary);
-      font-weight: 600;
-    }
-    .nav-btn .nav-icon { font-size: 16px; width: 20px; text-align: center; }
-    .nav-icon i, .btn-sidebar-action i, .btn-logout i, .btn-calc-route i, .btn-primary i, .btn-danger i, .btn-warning i, .btn-success i { margin-right: 6px; }
-
-    .sidebar-footer {
-      padding: 12px;
-      border-top: 1px solid var(--border);
-      display: flex; flex-direction: column; gap: 6px;
-    }
-    .btn-sidebar-action {
-      display: flex; align-items: center; gap: 8px;
-      padding: 9px 12px; border-radius: var(--radius-sm);
-      background: none; border: 1px solid var(--border);
-      color: var(--text2); font-family: 'Outfit', sans-serif;
-      font-size: 12px; cursor: pointer; transition: all 0.15s;
-      width: 100%; text-align: left;
-    }
-    .btn-sidebar-action:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-dim); }
-    .btn-logout {
-      display: flex; align-items: center; gap: 8px;
-      padding: 9px 12px; border-radius: var(--radius-sm);
-      background: var(--danger-dim); border: 1px solid rgba(239,68,68,0.3);
-      color: var(--danger); font-family: 'Outfit', sans-serif;
-      font-size: 12px; cursor: pointer; transition: all 0.15s;
-      width: 100%; text-align: left;
-    }
-    .btn-logout:hover { background: rgba(239,68,68,0.2); }
-
-    /* DB Status */
-    .db-status-badge {
-      font-size: 10px; padding: 3px 8px; border-radius: 100px;
-      display: inline-flex; align-items: center; gap: 4px; font-weight: 600;
-    }
-    .status-online { background: var(--success-dim); color: var(--success); }
-    .status-offline { background: var(--danger-dim); color: var(--danger); }
-
-    /* ===== MAIN CONTENT ===== */
-    .main-content {
-      flex: 1; overflow: hidden; display: flex; flex-direction: column;
-      background: var(--bg);
-    }
-
-    .topbar {
-      height: 52px; flex-shrink: 0;
-      background: var(--surface); border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0 24px;
-    }
-    .topbar-title { font-size: 15px; font-weight: 700; color: var(--text); }
-    .topbar-right { display: flex; align-items: center; gap: 12px; }
-
-    .tab-panels { flex: 1; overflow: hidden; position: relative; }
-
-    .tab-content {
-      display: none; height: 100%; overflow-y: auto; padding: 24px;
-    }
-    .tab-content.active { display: block; }
-
-    /* ===== PAGE HEADER ===== */
-    .page-header {
-      display: flex; align-items: flex-start; justify-content: space-between;
-      margin-bottom: 24px;
-    }
-    .page-title { font-size: 22px; font-weight: 800; color: var(--text); }
-    .page-sub { font-size: 13px; color: var(--text2); margin-top: 2px; }
-
-    /* ===== CARDS ===== */
-    .card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 20px;
-    }
-    .card-header {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 16px;
-    }
-    .card-title { font-size: 14px; font-weight: 700; color: var(--text); }
-    .card-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
-
-    /* ===== STAT CARDS ===== */
-    .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
-    .stat-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 16px;
-    }
-    .stat-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
-    .stat-value { font-size: 28px; font-weight: 800; line-height: 1; }
-    .stat-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
-    .stat-blue .stat-value { color: var(--primary); }
-    .stat-green .stat-value { color: var(--success); }
-    .stat-yellow .stat-value { color: var(--warning); }
-    .stat-red .stat-value { color: var(--danger); }
-
-    /* ===== MAP TAB ===== */
-    #tab-koordinator {
-      padding: 0; display: none; height: 100%; flex-direction: column;
-    }
-    #tab-koordinator.active { display: flex; }
-
-    .map-layout {
-      display: flex; flex: 1; overflow: hidden;
-    }
-
-    .map-sidebar {
-      width: 300px; flex-shrink: 0;
-      background: var(--surface); border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; overflow: hidden;
-    }
-    .map-sidebar-header {
-      padding: 16px; border-bottom: 1px solid var(--border);
-    }
-    .map-sidebar-title { font-size: 14px; font-weight: 700; color: var(--text); }
-    .map-sidebar-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-
-    .route-select-label { font-size: 11px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
-    #dest-select {
-      width: 100%; padding: 10px 14px;
-      background: var(--surface2); border: 1px solid var(--border);
-      border-radius: var(--radius-sm); color: var(--text);
-      font-family: 'Outfit', sans-serif; font-size: 13px; outline: none;
-      cursor: pointer;
-    }
-    #dest-select:focus { border-color: var(--primary); }
-    #dest-select option { background: var(--surface); }
-
-    .btn-calc-route {
-      width: 100%; padding: 12px;
-      background: linear-gradient(135deg, var(--primary), var(--accent));
-      border: none; border-radius: var(--radius-sm);
-      color: white; font-family: 'Outfit', sans-serif;
-      font-size: 13px; font-weight: 700; cursor: pointer;
-      transition: opacity 0.2s, transform 0.1s;
-      box-shadow: 0 4px 16px rgba(59,130,246,0.3);
-    }
-    .btn-calc-route:hover { opacity: 0.9; transform: translateY(-1px); }
-
-    #route-info { font-size: 13px; }
-    .route-loading { display: flex; align-items: center; gap: 8px; color: var(--text2); }
-    .spin-sm {
-      width: 14px; height: 14px; border-radius: 50%;
-      border: 2px solid var(--border2); border-top-color: var(--primary);
-      animation: spin 0.8s linear infinite; flex-shrink: 0;
-    }
-    .route-result { display: flex; flex-direction: column; gap: 10px; }
-    .route-badge {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 4px 12px; border-radius: 100px; font-size: 11px; font-weight: 700;
-      letter-spacing: 0.05em; width: fit-content;
-    }
-    .badge-safe { background: var(--success-dim); color: var(--success); border: 1px solid rgba(34,197,94,0.3); }
-    .badge-relay { background: var(--warning-dim); color: var(--warning); border: 1px solid rgba(245,158,11,0.3); }
-    .badge-danger { background: var(--danger-dim); color: var(--danger); border: 1px solid rgba(239,68,68,0.3); }
-    .route-from-to { font-size: 13px; font-weight: 600; color: var(--text); }
-    .route-path-nodes { font-size: 11px; color: var(--accent); font-family: 'JetBrains Mono', monospace; line-height: 1.5; }
-    .route-stats { display: flex; gap: 16px; font-size: 12px; color: var(--text2); }
-    .route-warning { background: var(--danger-dim); border: 1px solid rgba(239,68,68,0.3); border-radius: 6px; padding: 8px 10px; font-size: 12px; color: var(--danger); }
-    .route-note { font-size: 11px; color: var(--text3); font-style: italic; }
-    .relay-info { background: var(--warning-dim); border: 1px solid rgba(245,158,11,0.3); border-radius: 6px; padding: 8px 10px; font-size: 12px; color: var(--warning); }
-    .route-subtitle { font-size: 12px; color: var(--text2); margin: 0 0 8px 0; }
-    .route-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-
-    /* Route options selection */
-    .route-options { display: flex; flex-direction: column; gap: 8px; }
-    .route-option {
-      display: flex; flex-direction: column; gap: 6px;
-      padding: 12px; border-radius: 8px;
-      background: var(--surface); border: 2px solid var(--border);
-      cursor: pointer; transition: all 0.2s;
-    }
-    .route-option:hover { background: var(--surface2); border-color: var(--primary); }
-    .route-option.active { background: var(--primary-dim); border-color: var(--primary); }
-    .route-option-header { display: flex; align-items: center; justify-content: space-between; }
-    .route-option-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 100px; font-size: 10px; font-weight: 700; }
-    .route-option-profile { font-size: 11px; color: var(--text2); font-style: italic; }
-    .route-option-stats { display: flex; gap: 12px; font-size: 11px; color: var(--text2); }
-    .route-profile-tag { display: inline-block; margin-top: 6px; padding: 2px 8px; background: var(--surface2); border-radius: 4px; font-size: 10px; color: var(--text3); }
-    .text-danger { color: var(--danger); }
-    .text-success { color: var(--success); }
-    .mt-2 { margin-top: 8px; }
-    .btn-outline {
-      background: transparent; border: 1px solid var(--border2);
-      color: var(--text2); padding: 6px 12px; border-radius: 6px;
-      font-size: 12px; cursor: pointer; transition: all 0.2s;
-      font-family: 'Outfit', sans-serif;
-    }
-    .btn-outline:hover { background: var(--surface2); border-color: var(--text3); color: var(--text); }
-    .btn-sm { padding: 4px 10px; font-size: 11px; }
-
-    #route-instructions { overflow-y: auto; max-height: 320px; }
-    .instructions-list { display: flex; flex-direction: column; gap: 2px; }
-    .instruction-step {
-      display: flex; align-items: center; gap: 8px;
-      padding: 8px 10px; border-radius: 6px;
-      border-left: 3px solid transparent;
-      cursor: pointer; transition: all 0.1s;
-    }
-    .instruction-step:hover { background: var(--surface2); }
-    .step-num { font-size: 10px; font-weight: 700; color: var(--text3); width: 18px; flex-shrink: 0; }
-    .step-text { flex: 1; font-size: 12px; color: var(--text2); }
-    .step-dist { font-size: 11px; color: var(--text3); font-family: 'JetBrains Mono', monospace; flex-shrink: 0; }
-
-    .map-wrapper { flex: 1; position: relative; overflow: hidden; }
-    #map { height: 100%; width: 100%; }
-
-    /* Map legend */
-    .map-legend {
-      position: absolute; bottom: 20px; right: 16px; z-index: 999;
-      background: rgba(26,32,53,0.95); border: 1px solid var(--border);
-      border-radius: 10px; padding: 10px 14px;
-      backdrop-filter: blur(8px);
-    }
-    .legend-title { font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; margin-bottom: 6px; }
-    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text2); margin-bottom: 3px; }
-    .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-
-    /* ===== GRID LAYOUTS ===== */
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
-
-    /* ===== FORM STYLES ===== */
-    .field { margin-bottom: 14px; }
-    .field-label { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
-    .field-input {
-      width: 100%; padding: 10px 14px;
-      background: var(--surface2); border: 1px solid var(--border);
-      border-radius: var(--radius-sm); color: var(--text);
-      font-family: 'Outfit', sans-serif; font-size: 13px; outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    .field-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-dim); }
-    .field-input::placeholder { color: var(--text3); }
-    .field-input option { background: var(--surface); }
-    .field-hint { font-size: 11px; color: var(--text3); margin-top: 4px; }
-    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
-    .btn-primary {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 10px 20px; border-radius: var(--radius-sm);
-      background: var(--primary); border: none;
-      color: white; font-family: 'Outfit', sans-serif; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all 0.15s;
-    }
-    .btn-primary:hover { background: #2563eb; }
-    .btn-success {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 10px 20px; border-radius: var(--radius-sm);
-      background: var(--success); border: none;
-      color: white; font-family: 'Outfit', sans-serif; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all 0.15s;
-    }
-    .btn-success:hover { background: #16a34a; }
-    .btn-warning {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 10px 20px; border-radius: var(--radius-sm);
-      background: var(--warning); border: none;
-      color: #1a1a1a; font-family: 'Outfit', sans-serif; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all 0.15s;
-    }
-    .btn-danger {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 10px 20px; border-radius: var(--radius-sm);
-      background: var(--danger); border: none;
-      color: white; font-family: 'Outfit', sans-serif; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all 0.15s;
-    }
-    .btn-full { width: 100%; justify-content: center; }
-
-    /* ===== TABLES ===== */
-    .data-table { width: 100%; border-collapse: collapse; }
-    .data-table thead th {
-      background: var(--surface2); padding: 10px 14px;
-      font-size: 11px; font-weight: 700; color: var(--text3);
-      text-transform: uppercase; letter-spacing: 0.05em;
-      text-align: left; border-bottom: 1px solid var(--border);
-    }
-    .data-table tbody td {
-      padding: 10px 14px; font-size: 13px; color: var(--text);
-      border-bottom: 1px solid var(--border);
-    }
-    .data-table tbody tr:hover { background: var(--surface2); }
-    .data-table tbody tr:last-child td { border-bottom: none; }
-    .empty-row { text-align: center; color: var(--text3); padding: 32px !important; }
-
-    .posko-badge {
-      background: var(--accent-dim); color: var(--accent);
-      padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;
-    }
-    .item-name { font-weight: 600; }
-    .coord-text { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text3); }
-    .stock-ok { color: var(--success); }
-    .stock-low { color: var(--warning); }
-    .stock-empty { color: var(--danger); }
-
-    .stock-actions { display: flex; gap: 4px; }
-    .btn-stock {
-      padding: 4px 10px; border-radius: 5px; font-size: 13px; font-weight: 700;
-      cursor: pointer; border: none; transition: all 0.1s;
-      font-family: 'Outfit', sans-serif;
-    }
-    .btn-add { background: var(--success-dim); color: var(--success); }
-    .btn-add:hover { background: var(--success); color: white; }
-    .btn-reduce { background: var(--danger-dim); color: var(--danger); }
-    .btn-reduce:hover { background: var(--danger); color: white; }
-    .btn-del { background: var(--surface2); color: var(--text3); font-size: 11px; }
-    .btn-del:hover { background: var(--danger-dim); color: var(--danger); }
-
-    .btn-action { padding: 5px 12px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; border: none; font-family: 'Outfit', sans-serif; }
-    .btn-danger-sm { background: var(--danger-dim); color: var(--danger); }
-    .btn-danger-sm:hover { background: var(--danger); color: white; }
-    .btn-success-sm { background: var(--success-dim); color: var(--success); }
-    .btn-success-sm:hover { background: var(--success); color: white; }
-
-    /* ===== DAMAGE ZONE ===== */
-    .damage-zone {
-      background: rgba(239,68,68,0.06); border: 1px solid rgba(239,68,68,0.25);
-      border-radius: var(--radius); padding: 20px;
-    }
-    .damage-zone-title { color: var(--danger); font-weight: 700; margin-bottom: 12px; }
-
-    /* ===== FIELD REPORT ===== */
-    .field-report-card { max-width: 540px; }
-
-    /* ===== GUDANG ===== */
-    .inv-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-    .inv-count { font-size: 12px; color: var(--text3); }
-
-    /* ===== TOAST ===== */
-    #toast-container {
-      position: fixed; bottom: 24px; right: 24px; z-index: 99998;
-      display: flex; flex-direction: column; gap: 8px;
-      align-items: flex-end;
-    }
-    .toast-item {
-      background: var(--surface2); border: 1px solid var(--border);
-      border-radius: var(--radius-sm); padding: 12px 16px;
-      font-size: 13px; color: var(--text);
-      display: flex; align-items: center; gap: 8px;
-      box-shadow: var(--shadow);
-      transform: translateX(120%); transition: transform 0.3s ease;
-      max-width: 320px;
-    }
-    .toast-item.toast-show { transform: translateX(0); }
-
-    /* ===== PRINT ===== */
-    @media print {
-      body * { visibility: hidden; }
-      #print-report-area, #print-report-area * { visibility: visible; }
-      #print-report-area {
-        display: block !important; position: absolute; left: 0; top: 0;
-        width: 100%; background: white; color: black; padding: 40px;
+    <style>
+      /* ===== RESET & BASE ===== */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
       }
-    }
-    #print-report-area { display: none; }
 
-    /* ===== INFO BOX ===== */
-    .info-box {
-      background: var(--primary-dim); border: 1px solid rgba(59,130,246,0.3);
-      border-radius: var(--radius-sm); padding: 10px 14px; font-size: 12px; color: var(--text2);
-    }
-    .info-box strong { color: var(--primary); }
-
-    /* ===== LEAFLET DARK ===== */
-    .leaflet-container { background: #1a2035 !important; }
-    .leaflet-popup-content-wrapper {
-      background: #1e2840; border: 1px solid var(--border);
-      color: var(--text); border-radius: 10px; box-shadow: var(--shadow);
-    }
-    .leaflet-popup-tip { background: #1e2840; }
-    .leaflet-control-zoom a {
-      background: var(--surface2) !important; color: var(--text) !important;
-      border-color: var(--border) !important;
-    }
-    .leaflet-control-zoom a:hover { background: var(--primary) !important; color: white !important; }
-    .leaflet-control-attribution { background: rgba(26,32,53,0.8) !important; color: var(--text3) !important; }
-
-    /* ===== RESPONSIVE ===== */
-    @media (max-width: 1200px) {
-      :root { --sidebar-w: 220px; }
-      .stats-row { grid-template-columns: repeat(2, 1fr); }
-      .grid-3 { grid-template-columns: 1fr 1fr; }
-    }
-
-    @media (max-width: 992px) {
-      :root { --sidebar-w: 200px; }
-      .stats-row { grid-template-columns: repeat(2, 1fr); }
-      .grid-2 { grid-template-columns: 1fr; }
-      .grid-3 { grid-template-columns: 1fr; }
-      .topbar { padding: 0 16px; }
-      .tab-content { padding: 16px; }
-      .page-header { flex-direction: column; gap: 12px; }
-    }
-
-    @media (max-width: 768px) {
-      html, body { overflow: auto; }
-
-      /* Login */
-      #login-overlay { flex-direction: column; }
-      .login-visual { display: none; }
-      .login-form-panel {
-        width: 100%;
-        padding: 32px 24px;
-        justify-content: flex-start;
-        padding-top: 60px;
+      :root {
+        --bg: #0a0f1e;
+        --bg2: #0d1424;
+        --bg3: #111827;
+        --surface: #1a2035;
+        --surface2: #1e2840;
+        --border: #1e2d4a;
+        --border2: #243350;
+        --primary: #3b82f6;
+        --primary-dim: rgba(59, 130, 246, 0.15);
+        --accent: #06b6d4;
+        --accent-dim: rgba(6, 182, 212, 0.12);
+        --success: #22c55e;
+        --success-dim: rgba(34, 197, 94, 0.12);
+        --warning: #f59e0b;
+        --warning-dim: rgba(245, 158, 11, 0.12);
+        --danger: #ef4444;
+        --danger-dim: rgba(239, 68, 68, 0.12);
+        --text: #e2e8f0;
+        --text2: #94a3b8;
+        --text3: #64748b;
+        --sidebar-w: 260px;
+        --radius: 12px;
+        --radius-sm: 8px;
+        --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+        --shadow-lg: 0 8px 48px rgba(0, 0, 0, 0.5);
       }
-      .login-visual-stats { gap: 20px; }
-      .login-stat-num { font-size: 22px; }
 
-      /* App Layout */
-      #app-layout { flex-direction: column; }
-      .sidebar {
-        width: 100%;
-        height: auto;
-        max-height: 50vh;
-        border-right: none;
-        border-bottom: 1px solid var(--border);
+      html,
+      body {
+        height: 100%;
+        font-family: "Outfit", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        font-size: 14px;
+        line-height: 1.6;
+        overflow: hidden;
+      }
+
+      /* ===== SCROLLBAR ===== */
+      ::-webkit-scrollbar {
+        width: 5px;
+        height: 5px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--border2);
+        border-radius: 10px;
+      }
+
+      /* ===== LOADING OVERLAY ===== */
+      #loading-overlay {
         position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        z-index: 1000;
-        transform: translateY(-100%);
-        transition: transform 0.3s ease;
+        inset: 0;
+        z-index: 99999;
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        transition: opacity 0.5s;
       }
-      .sidebar.sidebar-open { transform: translateY(0); }
-      .sidebar-header { padding: 12px 16px; }
-      .sidebar-nav { padding: 8px 12px; }
-      .sidebar-footer { padding: 8px 12px; }
-
-      /* Mobile menu toggle */
-      .mobile-menu-btn {
+      #loading-overlay.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .loading-logo {
+        width: 72px;
+        height: 72px;
+        border-radius: 20px;
+        background: linear-gradient(135deg, var(--primary), var(--accent));
         display: flex;
         align-items: center;
         justify-content: center;
+        font-size: 32px;
+        box-shadow: 0 0 40px rgba(59, 130, 246, 0.4);
+      }
+      .loading-spinner {
         width: 40px;
         height: 40px;
-        background: var(--surface2);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        color: var(--text);
-        font-size: 18px;
-        cursor: pointer;
+        border-radius: 50%;
+        border: 3px solid var(--border2);
+        border-top-color: var(--primary);
+        animation: spin 0.8s linear infinite;
+      }
+      #loading-text {
+        color: var(--text2);
+        font-size: 13px;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
       }
 
-      /* Map Layout */
-      .map-layout { flex-direction: column; }
-      .map-sidebar {
+      /* ===== LOGIN OVERLAY ===== */
+      #login-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: stretch;
+        transition:
+          opacity 0.4s,
+          transform 0.4s;
+      }
+      #login-overlay.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* Left panel - Image */
+      .login-visual {
+        flex: 1;
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        padding: 48px;
+      }
+      .login-visual-bg {
+        position: absolute;
+        inset: 0;
+        background-image: url("https://images.unsplash.com/photo-1581059686229-de26e6ae5dc4?q=80&w=1744&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D");
+        background-size: cover;
+        background-position: center;
+      }
+      .login-visual-overlay {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          to top,
+          rgba(3, 7, 18, 0.95) 0%,
+          rgba(3, 7, 18, 0.5) 50%,
+          rgba(3, 7, 18, 0.2) 100%
+        );
+      }
+      .login-visual-content {
+        position: relative;
+        z-index: 1;
+      }
+      .login-visual-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(59, 130, 246, 0.2);
+        border: 1px solid rgba(59, 130, 246, 0.4);
+        padding: 6px 14px;
+        border-radius: 100px;
+        font-size: 12px;
+        color: var(--accent);
+        margin-bottom: 20px;
+        backdrop-filter: blur(8px);
+      }
+      .login-visual-title {
+        font-size: 36px;
+        font-weight: 800;
+        line-height: 1.2;
+        color: white;
+        margin-bottom: 12px;
+      }
+      .login-visual-sub {
+        color: rgba(255, 255, 255, 0.65);
+        font-size: 15px;
+        max-width: 420px;
+      }
+      .login-visual-stats {
+        display: flex;
+        gap: 32px;
+        margin-top: 32px;
+      }
+      .login-stat {
+      }
+      .login-stat-num {
+        font-size: 28px;
+        font-weight: 700;
+        color: white;
+      }
+      .login-stat-label {
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.5);
+        margin-top: 2px;
+      }
+
+      /* Right panel - Form */
+      .login-form-panel {
+        width: 460px;
+        flex-shrink: 0;
+        background: var(--bg2);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 48px 40px;
+        border-left: 1px solid var(--border);
+        overflow-y: auto;
+      }
+      .login-form-logo {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 40px;
+      }
+      .login-form-logo-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, var(--primary), var(--accent));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+      }
+      .login-form-logo-text {
+      }
+      .login-form-logo-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .login-form-logo-sub {
+        font-size: 11px;
+        color: var(--text3);
+      }
+
+      .login-heading {
+        font-size: 26px;
+        font-weight: 800;
+        color: var(--text);
+        margin-bottom: 6px;
+      }
+      .login-subheading {
+        color: var(--text2);
+        font-size: 14px;
+        margin-bottom: 32px;
+      }
+
+      .form-group {
+        margin-bottom: 20px;
+      }
+      .form-label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text2);
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        margin-bottom: 8px;
+      }
+      .form-control {
         width: 100%;
-        height: auto;
-        max-height: 40vh;
-        border-right: none;
+        padding: 12px 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text);
+        font-family: "Outfit", sans-serif;
+        font-size: 14px;
+        transition:
+          border-color 0.2s,
+          box-shadow 0.2s;
+        outline: none;
+      }
+      .form-control:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px var(--primary-dim);
+      }
+      .form-control option {
+        background: var(--surface);
+      }
+
+      .btn-login {
+        width: 100%;
+        padding: 14px;
+        background: linear-gradient(135deg, var(--primary), #6366f1);
+        border: none;
+        border-radius: var(--radius-sm);
+        color: white;
+        font-family: "Outfit", sans-serif;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        cursor: pointer;
+        transition:
+          transform 0.15s,
+          box-shadow 0.15s;
+        box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4);
+      }
+      .btn-login:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 28px rgba(59, 130, 246, 0.5);
+      }
+      .btn-login:active {
+        transform: translateY(0);
+      }
+
+      .login-divider {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--text3);
+        font-size: 12px;
+        margin: 20px 0;
+      }
+      .login-divider::before,
+      .login-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--border);
+      }
+
+      .change-pass-toggle {
+        background: none;
+        border: 1px solid var(--border);
+        color: var(--text2);
+        font-size: 12px;
+        padding: 8px 16px;
+        border-radius: 6px;
+        cursor: pointer;
+        width: 100%;
+        font-family: "Outfit", sans-serif;
+        transition: all 0.2s;
+      }
+      .change-pass-toggle:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+      }
+
+      .change-pass-section {
+        background: var(--surface);
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        padding: 16px;
+        margin-top: 12px;
+      }
+      .d-none {
+        display: none !important;
+      }
+
+      .login-footer {
+        color: var(--text3);
+        font-size: 11px;
+        margin-top: 32px;
+        text-align: center;
+      }
+
+      /* Shake animation */
+      @keyframes shake {
+        0%,
+        100% {
+          transform: translateX(0);
+        }
+        20% {
+          transform: translateX(-8px);
+        }
+        40% {
+          transform: translateX(8px);
+        }
+        60% {
+          transform: translateX(-5px);
+        }
+        80% {
+          transform: translateX(5px);
+        }
+      }
+      .shake {
+        animation: shake 0.5s ease;
+      }
+
+      /* ===== APP LAYOUT ===== */
+      #app-layout {
+        display: flex;
+        height: 100vh;
+        overflow: hidden;
+      }
+      #app-layout.hidden {
+        display: none !important;
+      }
+
+      /* ===== SIDEBAR ===== */
+      .sidebar {
+        width: var(--sidebar-w);
+        flex-shrink: 0;
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .sidebar-header {
+        padding: 20px;
         border-bottom: 1px solid var(--border);
+      }
+      .sidebar-logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .sidebar-logo-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, var(--primary), var(--accent));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        flex-shrink: 0;
+      }
+      .sidebar-logo-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--text);
+        line-height: 1.3;
+      }
+      .sidebar-logo-sub {
+        font-size: 10px;
+        color: var(--text3);
+      }
+
+      .user-badge {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--surface2);
+        border-radius: 8px;
+        padding: 8px 10px;
+      }
+      .user-avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, var(--warning), #f97316);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        flex-shrink: 0;
+      }
+      .user-name {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text);
+      }
+      .user-role {
+        font-size: 10px;
+        color: var(--warning);
+        font-weight: 500;
+      }
+
+      .sidebar-nav {
+        flex: 1;
+        padding: 16px 12px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .nav-section-label {
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--text3);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        padding: 8px 8px 4px;
+      }
+
+      .sidebar-nav-item {
+      }
+      .nav-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        background: none;
+        border: none;
+        color: var(--text2);
+        font-family: "Outfit", sans-serif;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.15s;
+        text-align: left;
+      }
+      .nav-btn:hover {
+        background: var(--surface2);
+        color: var(--text);
+      }
+      .nav-btn.active {
+        background: var(--primary-dim);
+        color: var(--primary);
+        font-weight: 600;
+      }
+      .nav-btn .nav-icon {
+        font-size: 16px;
+        width: 20px;
+        text-align: center;
+      }
+      .nav-icon i,
+      .btn-sidebar-action i,
+      .btn-logout i,
+      .btn-calc-route i,
+      .btn-primary i,
+      .btn-danger i,
+      .btn-warning i,
+      .btn-success i {
+        margin-right: 6px;
+      }
+
+      .sidebar-footer {
+        padding: 12px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .btn-sidebar-action {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 12px;
+        border-radius: var(--radius-sm);
+        background: none;
+        border: 1px solid var(--border);
+        color: var(--text2);
+        font-family: "Outfit", sans-serif;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.15s;
+        width: 100%;
+        text-align: left;
+      }
+      .btn-sidebar-action:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+        background: var(--primary-dim);
+      }
+      .btn-logout {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 12px;
+        border-radius: var(--radius-sm);
+        background: var(--danger-dim);
+        border: 1px solid rgba(239, 68, 68, 0.3);
+        color: var(--danger);
+        font-family: "Outfit", sans-serif;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.15s;
+        width: 100%;
+        text-align: left;
+      }
+      .btn-logout:hover {
+        background: rgba(239, 68, 68, 0.2);
+      }
+
+      /* DB Status */
+      .db-status-badge {
+        font-size: 10px;
+        padding: 3px 8px;
+        border-radius: 100px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: 600;
+      }
+      .status-online {
+        background: var(--success-dim);
+        color: var(--success);
+      }
+      .status-offline {
+        background: var(--danger-dim);
+        color: var(--danger);
+      }
+
+      /* ===== MAIN CONTENT ===== */
+      .main-content {
+        flex: 1;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+      }
+
+      .topbar {
+        height: 52px;
+        flex-shrink: 0;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 24px;
+      }
+      .topbar-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .tab-panels {
+        flex: 1;
+        overflow: hidden;
         position: relative;
       }
-      .map-sidebar-body { padding: 12px; }
-      #map { height: 60vh; }
-      .map-legend { bottom: 10px; right: 10px; padding: 8px 10px; }
 
-      /* Stats */
-      .stats-row { grid-template-columns: 1fr 1fr; gap: 8px; }
-      .stat-card { padding: 12px; }
-      .stat-value { font-size: 22px; }
+      .tab-content {
+        display: none;
+        height: 100%;
+        overflow-y: auto;
+        padding: 24px;
+      }
+      .tab-content.active {
+        display: block;
+      }
 
-      /* Cards */
-      .card { padding: 16px; }
-      .card-header { flex-direction: column; gap: 8px; align-items: flex-start; }
+      /* ===== PAGE HEADER ===== */
+      .page-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        margin-bottom: 24px;
+      }
+      .page-title {
+        font-size: 22px;
+        font-weight: 800;
+        color: var(--text);
+      }
+      .page-sub {
+        font-size: 13px;
+        color: var(--text2);
+        margin-top: 2px;
+      }
 
-      /* Forms */
-      .field-row { grid-template-columns: 1fr; }
-      .tab-content { padding: 16px; }
-
-      /* Tables */
-      .data-table { display: block; overflow-x: auto; }
-      .tab-content { overflow-x: hidden; }
-
-      /* Topbar */
-      .topbar-title { font-size: 13px; }
-      .topbar { height: auto; padding: 10px 16px; flex-wrap: wrap; gap: 8px; }
-
-      /* Toast */
-      #toast-container { bottom: 16px; right: 16px; left: 16px; align-items: stretch; }
-      .toast-item { max-width: 100%; }
-
-      /* Route instructions */
-      #route-instructions { max-height: 200px; }
-
-      /* Gudang & Lapangan grids */
-      .tab-content#tab-gudang .stat-card,
-      .tab-content#tab-lapangan .card { margin-bottom: 12px; }
-    }
-
-    @media (max-width: 576px) {
-      .login-form-panel { padding: 24px 16px; padding-top: 48px; }
-      .login-heading { font-size: 22px; }
-      .stats-row { grid-template-columns: 1fr; }
-      .stat-card { padding: 14px; }
-      .map-sidebar { max-height: 50vh; }
-      #map { height: 50vh; }
-      .page-title { font-size: 18px; }
-      .topbar-title { font-size: 12px; }
-      .db-status-badge { font-size: 9px; padding: 2px 6px; }
-      .tab-content { padding: 12px; }
-      .btn-primary, .btn-danger, .btn-warning, .btn-success {
-        padding: 8px 14px;
+      /* ===== CARDS ===== */
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 20px;
+      }
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+      }
+      .card-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .card-sub {
         font-size: 12px;
-      }
-      .sidebar-logo-title { font-size: 11px; }
-      .user-name { font-size: 11px; }
-
-      /* Grid adjustments for mobile */
-      .grid-2, .grid-3 { grid-template-columns: 1fr; }
-      .tab-content#tab-lapangan > div[style*="grid-template-columns:1fr 1fr"] {
-        grid-template-columns: 1fr !important;
+        color: var(--text3);
+        margin-top: 2px;
       }
 
-      /* Inline grid styles in tabs */
-      .tab-content > div[style*="grid-template-columns:repeat(3,1fr)"] {
-        grid-template-columns: 1fr !important;
+      /* ===== STAT CARDS ===== */
+      .stats-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-bottom: 20px;
       }
-      .tab-content > div[style*="grid-template-columns:1fr 1fr"] {
-        grid-template-columns: 1fr !important;
+      .stat-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+      }
+      .stat-label {
+        font-size: 11px;
+        color: var(--text3);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 8px;
+      }
+      .stat-value {
+        font-size: 28px;
+        font-weight: 800;
+        line-height: 1;
+      }
+      .stat-sub {
+        font-size: 11px;
+        color: var(--text3);
+        margin-top: 4px;
+      }
+      .stat-blue .stat-value {
+        color: var(--primary);
+      }
+      .stat-green .stat-value {
+        color: var(--success);
+      }
+      .stat-yellow .stat-value {
+        color: var(--warning);
+      }
+      .stat-red .stat-value {
+        color: var(--danger);
       }
 
-      /* Route options scroll */
-      .route-options { max-height: 200px; overflow-y: auto; }
+      /* ===== MAP TAB ===== */
+      #tab-koordinator {
+        padding: 0;
+        display: none;
+        height: 100%;
+        flex-direction: column;
+      }
+      #tab-koordinator.active {
+        display: flex;
+      }
 
-      /* Instructions list */
-      .instructions-list { max-height: 150px; overflow-y: auto; }
+      .map-layout {
+        display: flex;
+        flex: 1;
+        overflow: hidden;
+      }
 
-      /* Map legend responsive */
-      .map-legend { font-size: 10px; }
-      .legend-item { font-size: 10px; margin-bottom: 2px; }
-      .legend-dot { width: 8px; height: 8px; }
+      .map-sidebar {
+        width: 300px;
+        flex-shrink: 0;
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .map-sidebar-header {
+        padding: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .map-sidebar-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .map-sidebar-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
 
-      /* Nav buttons touch target */
-      .nav-btn { padding: 12px; min-height: 44px; }
-      .btn-sidebar-action, .btn-logout { padding: 12px; min-height: 44px; }
+      .route-select-label {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text3);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: 6px;
+      }
+      #dest-select {
+        width: 100%;
+        padding: 10px 14px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text);
+        font-family: "Outfit", sans-serif;
+        font-size: 13px;
+        outline: none;
+        cursor: pointer;
+      }
+      #dest-select:focus {
+        border-color: var(--primary);
+      }
+      #dest-select option {
+        background: var(--surface);
+      }
 
-      /* Toast on mobile */
-      .toast-item { padding: 10px 12px; font-size: 12px; }
-    }
+      .btn-calc-route {
+        width: 100%;
+        padding: 12px;
+        background: linear-gradient(135deg, var(--primary), var(--accent));
+        border: none;
+        border-radius: var(--radius-sm);
+        color: white;
+        font-family: "Outfit", sans-serif;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        transition:
+          opacity 0.2s,
+          transform 0.1s;
+        box-shadow: 0 4px 16px rgba(59, 130, 246, 0.3);
+      }
+      .btn-calc-route:hover {
+        opacity: 0.9;
+        transform: translateY(-1px);
+      }
 
-    @media (max-width: 400px) {
-      .login-form-panel { padding: 32px 12px; padding-top: 40px; }
-      .login-heading { font-size: 20px; }
-      .topbar-title { display: none; }
-      .topbar { justify-content: flex-end; }
-      .map-sidebar-title { font-size: 12px; }
-      .route-badge { font-size: 10px; padding: 3px 8px; }
-    }
+      #route-info {
+        font-size: 13px;
+      }
+      .route-loading {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text2);
+      }
+      .spin-sm {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 2px solid var(--border2);
+        border-top-color: var(--primary);
+        animation: spin 0.8s linear infinite;
+        flex-shrink: 0;
+      }
+      .route-result {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .route-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px;
+        border-radius: 100px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        width: fit-content;
+      }
+      .badge-safe {
+        background: var(--success-dim);
+        color: var(--success);
+        border: 1px solid rgba(34, 197, 94, 0.3);
+      }
+      .badge-relay {
+        background: var(--warning-dim);
+        color: var(--warning);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+      }
+      .badge-danger {
+        background: var(--danger-dim);
+        color: var(--danger);
+        border: 1px solid rgba(239, 68, 68, 0.3);
+      }
+      .route-from-to {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text);
+      }
+      .route-path-nodes {
+        font-size: 11px;
+        color: var(--accent);
+        font-family: "JetBrains Mono", monospace;
+        line-height: 1.5;
+      }
+      .route-stats {
+        display: flex;
+        gap: 16px;
+        font-size: 12px;
+        color: var(--text2);
+      }
+      .route-warning {
+        background: var(--danger-dim);
+        border: 1px solid rgba(239, 68, 68, 0.3);
+        border-radius: 6px;
+        padding: 8px 10px;
+        font-size: 12px;
+        color: var(--danger);
+      }
+      .route-note {
+        font-size: 11px;
+        color: var(--text3);
+        font-style: italic;
+      }
+      .relay-info {
+        background: var(--warning-dim);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+        border-radius: 6px;
+        padding: 8px 10px;
+        font-size: 12px;
+        color: var(--warning);
+      }
+      .route-subtitle {
+        font-size: 12px;
+        color: var(--text2);
+        margin: 0 0 8px 0;
+      }
+      .route-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+      }
 
-    /* Mobile menu button (hidden by default) */
-    .mobile-menu-btn { display: none; }
+      /* Route options selection */
+      .route-options {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .route-option {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 12px;
+        border-radius: 8px;
+        background: var(--surface);
+        border: 2px solid var(--border);
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .route-option:hover {
+        background: var(--surface2);
+        border-color: var(--primary);
+      }
+      .route-option.active {
+        background: var(--primary-dim);
+        border-color: var(--primary);
+      }
+      .route-option-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .route-option-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border-radius: 100px;
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .route-option-profile {
+        font-size: 11px;
+        color: var(--text2);
+        font-style: italic;
+      }
+      .route-option-stats {
+        display: flex;
+        gap: 12px;
+        font-size: 11px;
+        color: var(--text2);
+      }
+      .route-profile-tag {
+        display: inline-block;
+        margin-top: 6px;
+        padding: 2px 8px;
+        background: var(--surface2);
+        border-radius: 4px;
+        font-size: 10px;
+        color: var(--text3);
+      }
+      .text-danger {
+        color: var(--danger);
+      }
+      .text-success {
+        color: var(--success);
+      }
+      .mt-2 {
+        margin-top: 8px;
+      }
+      .btn-outline {
+        background: transparent;
+        border: 1px solid var(--border2);
+        color: var(--text2);
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+        font-family: "Outfit", sans-serif;
+      }
+      .btn-outline:hover {
+        background: var(--surface2);
+        border-color: var(--text3);
+        color: var(--text);
+      }
+      .btn-sm {
+        padding: 4px 10px;
+        font-size: 11px;
+      }
 
-    /* Overlay for mobile sidebar */
-    .sidebar-overlay {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.5);
-      z-index: 999;
-    }
-    .sidebar-overlay.active { display: block; }
-  </style>
-</head>
-<body>
+      #route-instructions {
+        overflow-y: auto;
+        max-height: 320px;
+      }
+      .instructions-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .instruction-step {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 6px;
+        border-left: 3px solid transparent;
+        cursor: pointer;
+        transition: all 0.1s;
+      }
+      .instruction-step:hover {
+        background: var(--surface2);
+      }
+      .step-num {
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--text3);
+        width: 18px;
+        flex-shrink: 0;
+      }
+      .step-text {
+        flex: 1;
+        font-size: 12px;
+        color: var(--text2);
+      }
+      .step-dist {
+        font-size: 11px;
+        color: var(--text3);
+        font-family: "JetBrains Mono", monospace;
+        flex-shrink: 0;
+      }
 
-<!-- ==================== LOADING ==================== -->
-<div id="loading-overlay">
-  <div class="loading-logo"><i class="fas fa-shield-halved"></i></div>
-  <div class="loading-spinner"></div>
-  <div id="loading-text">Menghubungkan ke database...</div>
-</div>
+      .map-wrapper {
+        flex: 1;
+        position: relative;
+        overflow: hidden;
+      }
+      #map {
+        height: 100%;
+        width: 100%;
+      }
 
-<!-- ==================== LOGIN ==================== -->
-<div id="login-overlay">
-  <!-- Left: Visual -->
-  <div class="login-visual">
-    <div class="login-visual-bg"></div>
-    <div class="login-visual-overlay"></div>
-    <div class="login-visual-content">
-      <div class="login-visual-badge">
-        <span><i class="fas fa-shield-halved"></i></span> BPBD Provinsi Sumatera Utara
-      </div>
-      <div class="login-visual-title">Sistem Informasi<br>Manajemen Logistik<br>Bencana</div>
-      <div class="login-visual-sub">
-        Platform terintegrasi untuk koordinasi distribusi bantuan, monitoring kondisi jalan, dan optimasi jalur pengiriman menggunakan algoritma Dijkstra.
-      </div>
-      <div class="login-visual-stats">
-        <div class="login-stat">
-          <div class="login-stat-num">24/7</div>
-          <div class="login-stat-label">Monitoring Aktif</div>
-        </div>
-        <div class="login-stat">
-          <div class="login-stat-num">Real-time</div>
-          <div class="login-stat-label">Update Data</div>
-        </div>
-        <div class="login-stat">
-          <div class="login-stat-num">Dijkstra</div>
-          <div class="login-stat-label">Routing Engine</div>
-        </div>
-      </div>
-    </div>
-  </div>
+      /* Map legend */
+      .map-legend {
+        position: absolute;
+        bottom: 20px;
+        right: 16px;
+        z-index: 999;
+        background: rgba(26, 32, 53, 0.95);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 14px;
+        backdrop-filter: blur(8px);
+      }
+      .legend-title {
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--text3);
+        text-transform: uppercase;
+        margin-bottom: 6px;
+      }
+      .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        color: var(--text2);
+        margin-bottom: 3px;
+      }
+      .legend-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
 
-  <!-- Right: Form -->
-  <div class="login-form-panel">
-    <div class="login-form-logo">
-      <div class="login-form-logo-icon"><i class="fas fa-shield-halved"></i></div>
-      <div class="login-form-logo-text">
-        <div class="login-form-logo-title">SIM Logistik Bencana</div>
-        <div class="login-form-logo-sub">BPBD Provinsi Sumatera Utara</div>
-      </div>
-    </div>
+      /* ===== GRID LAYOUTS ===== */
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .grid-3 {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 16px;
+      }
 
-    <div class="login-heading">Selamat Datang</div>
-    <div class="login-subheading">Masuk ke dashboard manajemen logistik bencana</div>
+      /* ===== FORM STYLES ===== */
+      .field {
+        margin-bottom: 14px;
+      }
+      .field-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text3);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 6px;
+      }
+      .field-input {
+        width: 100%;
+        padding: 10px 14px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text);
+        font-family: "Outfit", sans-serif;
+        font-size: 13px;
+        outline: none;
+        transition:
+          border-color 0.2s,
+          box-shadow 0.2s;
+      }
+      .field-input:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px var(--primary-dim);
+      }
+      .field-input::placeholder {
+        color: var(--text3);
+      }
+      .field-input option {
+        background: var(--surface);
+      }
+      .field-hint {
+        font-size: 11px;
+        color: var(--text3);
+        margin-top: 4px;
+      }
+      .field-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
 
-    <form id="main-login-form" onsubmit="controller.handleLogin(event)">
-      <div class="form-group login-form-card">
-        <label class="form-label">Role Pengguna</label>
-        <select id="login-role" class="form-control" required>
-          <option value="" disabled selected>Pilih role Anda...</option>
-          <option value="Administrator"><i class="fas fa-user-gear"></i> Administrator</option>
-          <option value="Koordinator"><i class="fas fa-map"></i> Koordinator Logistik</option>
-          <option value="Petugas Lapangan"><i class="fas fa-clipboard-list"></i> Petugas Lapangan</option>
-          <option value="Petugas Gudang"><i class="fas fa-boxes-stacked"></i> Petugas Gudang</option>
-        </select>
-      </div>
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 20px;
+        border-radius: var(--radius-sm);
+        background: var(--primary);
+        border: none;
+        color: white;
+        font-family: "Outfit", sans-serif;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s;
+      }
+      .btn-primary:hover {
+        background: #2563eb;
+      }
+      .btn-success {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 20px;
+        border-radius: var(--radius-sm);
+        background: var(--success);
+        border: none;
+        color: white;
+        font-family: "Outfit", sans-serif;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s;
+      }
+      .btn-success:hover {
+        background: #16a34a;
+      }
+      .btn-warning {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 20px;
+        border-radius: var(--radius-sm);
+        background: var(--warning);
+        border: none;
+        color: #1a1a1a;
+        font-family: "Outfit", sans-serif;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s;
+      }
+      .btn-danger {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 20px;
+        border-radius: var(--radius-sm);
+        background: var(--danger);
+        border: none;
+        color: white;
+        font-family: "Outfit", sans-serif;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s;
+      }
+      .btn-full {
+        width: 100%;
+        justify-content: center;
+      }
 
-      <div class="form-group">
-        <label class="form-label">Password Sistem</label>
-        <input type="password" id="login-pass" class="form-control" placeholder="Masukkan password..." required />
-        <div style="font-size:11px;color:var(--text3);margin-top:5px;">Password default: <code style="background:var(--surface2);padding:1px 5px;border-radius:4px;color:var(--warning);">123</code></div>
-      </div>
+      /* ===== TABLES ===== */
+      .data-table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      .data-table thead th {
+        background: var(--surface2);
+        padding: 10px 14px;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text3);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        text-align: left;
+        border-bottom: 1px solid var(--border);
+      }
+      .data-table tbody td {
+        padding: 10px 14px;
+        font-size: 13px;
+        color: var(--text);
+        border-bottom: 1px solid var(--border);
+      }
+      .data-table tbody tr:hover {
+        background: var(--surface2);
+      }
+      .data-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+      .empty-row {
+        text-align: center;
+        color: var(--text3);
+        padding: 32px !important;
+      }
 
-      <button type="submit" class="btn-login">MASUK KE DASHBOARD →</button>
-    </form>
+      .posko-badge {
+        background: var(--accent-dim);
+        color: var(--accent);
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .item-name {
+        font-weight: 600;
+      }
+      .coord-text {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        color: var(--text3);
+      }
+      .stock-ok {
+        color: var(--success);
+      }
+      .stock-low {
+        color: var(--warning);
+      }
+      .stock-empty {
+        color: var(--danger);
+      }
 
-    <div class="login-divider">opsi lainnya</div>
+      .stock-actions {
+        display: flex;
+        gap: 4px;
+      }
+      .btn-stock {
+        padding: 4px 10px;
+        border-radius: 5px;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        border: none;
+        transition: all 0.1s;
+        font-family: "Outfit", sans-serif;
+      }
+      .btn-add {
+        background: var(--success-dim);
+        color: var(--success);
+      }
+      .btn-add:hover {
+        background: var(--success);
+        color: white;
+      }
+      .btn-reduce {
+        background: var(--danger-dim);
+        color: var(--danger);
+      }
+      .btn-reduce:hover {
+        background: var(--danger);
+        color: white;
+      }
+      .btn-del {
+        background: var(--surface2);
+        color: var(--text3);
+        font-size: 11px;
+      }
+      .btn-del:hover {
+        background: var(--danger-dim);
+        color: var(--danger);
+      }
 
-    <button class="change-pass-toggle" onclick="document.getElementById('change-pass-section').classList.toggle('d-none')">
-      <i class="fas fa-gear"></i> Ganti Password Sistem
-    </button>
+      .btn-action {
+        padding: 5px 12px;
+        border-radius: 5px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        border: none;
+        font-family: "Outfit", sans-serif;
+      }
+      .btn-danger-sm {
+        background: var(--danger-dim);
+        color: var(--danger);
+      }
+      .btn-danger-sm:hover {
+        background: var(--danger);
+        color: white;
+      }
+      .btn-success-sm {
+        background: var(--success-dim);
+        color: var(--success);
+      }
+      .btn-success-sm:hover {
+        background: var(--success);
+        color: white;
+      }
 
-    <div id="change-pass-section" class="d-none change-pass-section" style="margin-top:12px;">
-      <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label">Password Lama</label>
-        <input type="password" id="pass-old" class="form-control" placeholder="Masukkan password lama..." />
-      </div>
-      <div class="form-group" style="margin-bottom:12px;">
-        <label class="form-label">Password Baru (min. 3 karakter)</label>
-        <input type="password" id="pass-new" class="form-control" placeholder="Masukkan password baru..." />
-      </div>
-      <button class="btn-primary btn-full" onclick="controller.handleChangePassword()" type="button">
-        Simpan Password Baru
-      </button>
-    </div>
+      /* ===== DAMAGE ZONE ===== */
+      .damage-zone {
+        background: rgba(239, 68, 68, 0.06);
+        border: 1px solid rgba(239, 68, 68, 0.25);
+        border-radius: var(--radius);
+        padding: 20px;
+      }
+      .damage-zone-title {
+        color: var(--danger);
+        font-weight: 700;
+        margin-bottom: 12px;
+      }
 
-    <div class="login-footer">
-      © 2025 BPBD Provinsi Sumatera Utara<br>
-      Sistem Informasi Manajemen Logistik Bencana v2.0
-    </div>
-  </div>
-</div>
+      /* ===== FIELD REPORT ===== */
+      .field-report-card {
+        max-width: 540px;
+      }
 
-<!-- Sidebar Overlay for mobile -->
-<div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleMobileMenu()"></div>
+      /* ===== GUDANG ===== */
+      .inv-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+      }
+      .inv-count {
+        font-size: 12px;
+        color: var(--text3);
+      }
 
-<!-- ==================== APP LAYOUT ==================== -->
-<div id="app-layout" class="hidden">
+      /* ===== TOAST ===== */
+      #toast-container {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        z-index: 99998;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-end;
+      }
+      .toast-item {
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 12px 16px;
+        font-size: 13px;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        box-shadow: var(--shadow);
+        transform: translateX(120%);
+        transition: transform 0.3s ease;
+        max-width: 320px;
+      }
+      .toast-item.toast-show {
+        transform: translateX(0);
+      }
 
-  <!-- Sidebar -->
-  <aside class="sidebar">
-    <div class="sidebar-header">
-      <div class="sidebar-logo">
-        <div class="sidebar-logo-icon"><i class="fas fa-shield-halved"></i></div>
-        <div>
-          <div class="sidebar-logo-title">SIM Logistik<br>Bencana Sumut</div>
-        </div>
-      </div>
-      <div class="user-badge">
-        <div class="user-avatar"><i class="fas fa-user"></i></div>
-        <div>
-          <div class="user-name" id="user-role-display">Administrator</div>
-          <div class="user-role">Aktif</div>
-        </div>
-      </div>
-    </div>
-
-    <nav class="sidebar-nav">
-      <div class="nav-section-label">Menu Utama</div>
-
-      <div class="sidebar-nav-item" id="nav-koordinator">
-        <button class="nav-btn active" data-tab="koordinator" onclick="showTab('koordinator')">
-          <span class="nav-icon"><i class="fas fa-map-location-dot"></i></span> Peta & Rute Aman
-        </button>
-      </div>
-
-      <div class="sidebar-nav-item" id="nav-admin">
-        <button class="nav-btn" data-tab="admin" onclick="showTab('admin')">
-          <span class="nav-icon"><i class="fas fa-gear"></i></span> Administrator
-        </button>
-      </div>
-
-      <div class="sidebar-nav-item" id="nav-lapangan">
-        <button class="nav-btn" data-tab="lapangan" onclick="showTab('lapangan')">
-          <span class="nav-icon"><i class="fas fa-clipboard-check"></i></span> Petugas Lapangan
-        </button>
-      </div>
-
-      <div class="sidebar-nav-item" id="nav-gudang">
-        <button class="nav-btn" data-tab="gudang" onclick="showTab('gudang')">
-          <span class="nav-icon"><i class="fas fa-boxes-stacked"></i></span> Petugas Gudang
-        </button>
-      </div>
-
-      <div style="margin-top:16px;">
-        <div class="nav-section-label">Status Sistem</div>
-        <div style="padding: 8px;">
-          <span class="db-status-badge status-offline db-status-badge">● Menghubungkan...</span>
-        </div>
-      </div>
-    </nav>
-
-    <div class="sidebar-footer">
-      <button class="btn-sidebar-action" onclick="controller.prepareReport()">
-        <i class="fas fa-print"></i> Cetak Laporan RF-006
-      </button>
-      <button class="btn-sidebar-action" onclick="controller.syncData()">
-        <i class="fas fa-arrows-rotate"></i> Sinkronisasi Data
-      </button>
-      <button class="btn-logout" onclick="controller.handleLogout()">
-        <i class="fas fa-right-from-bracket"></i> Keluar
-      </button>
-    </div>
-  </aside>
-
-  <!-- Main Content -->
-  <main class="main-content">
-    <div class="topbar">
-      <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
-        <i class="fas fa-bars"></i>
-      </button>
-      <span class="topbar-title">Dashboard Monitoring Bencana — Sumatera Utara</span>
-      <div class="topbar-right">
-        <span class="db-status-badge status-offline db-status-badge">● Offline</span>
-        <span style="color:var(--text3);font-size:12px;" id="topbar-time"></span>
-      </div>
-    </div>
-
-    <div class="tab-panels">
-
-      <!-- ========== TAB: KOORDINATOR (MAP) ========== -->
-      <div class="tab-content active" id="tab-koordinator">
-        <div class="map-layout">
-          <!-- Map Sidebar -->
-          <div class="map-sidebar">
-            <div class="map-sidebar-header">
-              <div class="map-sidebar-title"><i class="fas fa-route"></i> Kalkulator Rute Aman</div>
-              <div style="font-size:11px;color:var(--text3);margin-top:2px;">Algoritma Dijkstra + ORS API</div>
-            </div>
-            <div class="map-sidebar-body">
-              <!-- Destination selector -->
-              <div>
-                <div class="route-select-label">Tujuan Distribusi</div>
-                <select id="dest-select">
-                  <option value="">Pilih posko tujuan...</option>
-                </select>
-              </div>
-
-              <button class="btn-calc-route" onclick="controller.calculateSafeRoute()">
-                <i class="fas fa-magnifying-glass-location"></i> Cari Rute Aman
-              </button>
-
-              <!-- Route Result -->
-              <div id="route-info" style="color:var(--text3);font-size:12px;">
-                Pilih posko tujuan untuk menghitung rute optimal.
-              </div>
-
-              <!-- Turn by turn -->
-              <div id="route-instructions"></div>
-
-              <!-- Legend -->
-              <div style="border-top:1px solid var(--border);padding-top:12px;">
-                <div class="route-select-label">Keterangan Peta</div>
-                <div style="display:flex;flex-direction:column;gap:4px;">
-                  <div class="legend-item"><div class="legend-dot" style="background:#22c55e;"></div> Rute Aman</div>
-                  <div class="legend-item"><div class="legend-dot" style="background:#f59e0b;"></div> Rute Relay</div>
-                  <div class="legend-item"><div class="legend-dot" style="background:#ef4444;"></div> Rute Darurat / Jalan Rusak</div>
-                  <div class="legend-item"><div class="legend-dot" style="background:#3b82f6;"></div> Gudang Utama (MDN)</div>
-                  <div class="legend-item"><div class="legend-dot" style="background:#0891b2;"></div> Posko Pengungsian</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Map -->
-          <div class="map-wrapper">
-            <div id="map"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ========== TAB: ADMINISTRATOR ========== -->
-      <div class="tab-content" id="tab-admin">
-        <div class="page-header">
-          <div>
-            <div class="page-title"><i class="fas fa-gear"></i> Panel Administrator</div>
-            <div class="page-sub">Kelola posko, koneksi jalan, dan laporan kerusakan infrastruktur</div>
-          </div>
-        </div>
-
-        <!-- Stats -->
-        <div class="stats-row">
-          <div class="stat-card stat-blue">
-            <div class="stat-label">Total Posko</div>
-            <div class="stat-value" id="stat-sites">—</div>
-            <div class="stat-sub">lokasi terdaftar</div>
-          </div>
-          <div class="stat-card stat-green">
-            <div class="stat-label">Jalur Aktif</div>
-            <div class="stat-value" id="stat-edges">—</div>
-            <div class="stat-sub">segmen jalan</div>
-          </div>
-          <div class="stat-card stat-red">
-            <div class="stat-label">Jalan Rusak</div>
-            <div class="stat-value" id="stat-damage">—</div>
-            <div class="stat-sub">titik kerusakan</div>
-          </div>
-          <div class="stat-card stat-yellow">
-            <div class="stat-label">Item Inventori</div>
-            <div class="stat-value" id="stat-inv">—</div>
-            <div class="stat-sub">jenis barang</div>
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <!-- Tambah Posko -->
-          <div>
-            <div class="card" style="margin-bottom:16px;">
-              <div class="card-header">
-                <div>
-                  <div class="card-title"><i class="fas fa-location-dot"></i> Tambah Posko Baru</div>
-                  <div class="card-sub">Daftarkan lokasi posko pengungsian</div>
-                </div>
-              </div>
-              <form onsubmit="controller.handleAddSite(event)">
-                <div class="field">
-                  <div class="field-label">Nama Posko *</div>
-                  <input id="adm-name" class="field-input" placeholder="cth: Posko Kabanjahe" required />
-                </div>
-                <div class="field">
-                  <div class="field-label">Koordinat GPS *</div>
-                  <div class="field-row">
-                    <input id="adm-lat-manual" class="field-input" placeholder="Latitude (cth: 3.595)" step="any" required />
-                    <input id="adm-lng-manual" class="field-input" placeholder="Longitude (cth: 98.672)" step="any" required />
-                  </div>
-                  <div class="field-hint">Gunakan Google Maps untuk mendapatkan koordinat</div>
-                </div>
-                <div class="field">
-                  <div class="field-label">Hubungkan ke Node</div>
-                  <select id="adm-connect-to" class="field-input">
-                    <option value="MDN">Gudang Utama (MDN)</option>
-                  </select>
-                  <div class="field-hint">Jarak akan dihitung otomatis berdasarkan koordinat</div>
-                </div>
-                <button class="btn-primary btn-full" type="submit"><i class="fas fa-save"></i> Simpan Posko</button>
-              </form>
-            </div>
-
-            <!-- Daftar Posko -->
-            <div class="card">
-              <div class="card-header">
-                <div class="card-title"><i class="fas fa-list"></i> Daftar Posko Terdaftar</div>
-              </div>
-              <div style="overflow-x:auto;max-height:280px;overflow-y:auto;">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>Nama Posko</th>
-                      <th>Koordinat</th>
-                      <th>Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody id="site-list-body">
-                    <tr><td colspan="3" class="empty-row">Memuat data...</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <!-- Tandai Jalan Rusak -->
-          <div>
-            <div class="damage-zone" style="margin-bottom:16px;">
-              <div class="damage-zone-title"><i class="fas fa-triangle-exclamation"></i> Tandai Jalan Rusak</div>
-              <form onsubmit="controller.handleMarkDamage(event)">
-                <div class="field">
-                  <div class="field-label">Nama Jalan / Lokasi</div>
-                  <input id="dmg-street" class="field-input" placeholder="cth: Jalan Medan-Berastagi KM 45" />
-                </div>
-                <div class="field">
-                  <div class="field-label">Koordinat Titik Kerusakan *</div>
-                  <div class="field-row">
-                    <input id="dmg-lat-manual" class="field-input" placeholder="Latitude" step="any" required />
-                    <input id="dmg-lng-manual" class="field-input" placeholder="Longitude" step="any" required />
-                  </div>
-                  <div class="field-hint"><i class="fas fa-circle-info"></i> Sistem akan otomatis menghindari rute melewati titik ini</div>
-                </div>
-                <button class="btn-danger btn-full" type="submit"><i class="fas fa-road-barrier"></i> Tandai sebagai Rusak</button>
-              </form>
-            </div>
-
-            <!-- Daftar Kerusakan -->
-            <div class="card" style="border:1px solid rgba(239,68,68,0.3);">
-              <div class="card-header">
-                <div class="card-title" style="color:var(--danger);"><i class="fas fa-road-barrier"></i> Daftar Titik Kerusakan Aktif</div>
-              </div>
-              <div style="overflow-x:auto;max-height:280px;overflow-y:auto;">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>Lokasi Jalan</th>
-                      <th>Koordinat</th>
-                      <th>Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody id="damage-list-body">
-                    <tr><td colspan="3" class="empty-row"><i class="fas fa-check-circle"></i> Tidak ada kerusakan aktif</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ========== TAB: PETUGAS LAPANGAN ========== -->
-      <div class="tab-content" id="tab-lapangan">
-        <div class="page-header">
-          <div>
-            <div class="page-title"><i class="fas fa-clipboard-list"></i> Petugas Lapangan</div>
-            <div class="page-sub">Laporkan kebutuhan logistik dari posko pengungsian</div>
-          </div>
-        </div>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start;">
-          <!-- Form Laporan -->
-          <div class="card field-report-card">
-            <div class="card-header">
-              <div>
-                <div class="card-title"><i class="fas fa-paper-plane"></i> Formulir Laporan Kebutuhan</div>
-                <div class="card-sub">Data akan langsung masuk ke sistem inventori</div>
-              </div>
-            </div>
-            <form onsubmit="controller.handleFieldReport(event)">
-              <div class="field">
-                <div class="field-label">Posko Pengungsian *</div>
-                <select id="req-site" class="field-input" required>
-                  <option value="">Pilih posko Anda...</option>
-                </select>
-              </div>
-              <div class="field">
-                <div class="field-label">Nama Barang yang Dibutuhkan *</div>
-                <input id="req-item" class="field-input" placeholder="cth: Selimut, Sembako, Obat-obatan..." required />
-              </div>
-              <div class="field">
-                <div class="field-label">Jumlah</div>
-                <input id="req-qty" type="number" class="field-input" placeholder="cth: 100" min="1" />
-              </div>
-              <div class="field">
-                <div class="field-label">Keterangan Tambahan (Opsional)</div>
-                <input id="req-notes" class="field-input" placeholder="Prioritas tinggi, kondisi darurat, dll..." />
-              </div>
-              <button class="btn-warning btn-full" type="submit"><i class="fas fa-paper-plane"></i> Kirim Laporan Kebutuhan</button>
-            </form>
-          </div>
-
-          <!-- Info Panduan -->
-          <div>
-            <div class="card" style="margin-bottom:14px;">
-              <div class="card-title" style="margin-bottom:12px;"><i class="fas fa-book-open"></i> Panduan Pelaporan</div>
-              <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--text2);">
-                <div style="display:flex;gap:10px;"><span style="color:var(--primary);">1.</span><span>Pilih posko tempat Anda bertugas</span></div>
-                <div style="display:flex;gap:10px;"><span style="color:var(--primary);">2.</span><span>Masukkan nama barang yang dibutuhkan dengan jelas</span></div>
-                <div style="display:flex;gap:10px;"><span style="color:var(--primary);">3.</span><span>Isi jumlah kebutuhan (estimasi)</span></div>
-                <div style="display:flex;gap:10px;"><span style="color:var(--primary);">4.</span><span>Klik "Kirim Laporan" — data langsung masuk ke sistem</span></div>
-              </div>
-            </div>
-            <div class="info-box">
-              <strong><i class="fas fa-circle-info"></i> Informasi:</strong> Laporan kebutuhan yang dikirim akan otomatis muncul di panel Petugas Gudang untuk ditindaklanjuti. Koordinator akan mengkalkulasi rute pengiriman terbaik.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ========== TAB: PETUGAS GUDANG ========== -->
-      <div class="tab-content" id="tab-gudang">
-        <div class="page-header">
-          <div>
-            <div class="page-title"><i class="fas fa-boxes-stacked"></i> Petugas Gudang</div>
-            <div class="page-sub">Manajemen stok logistik dan distribusi bantuan</div>
-          </div>
-        </div>
-
-        <!-- Gudang stats -->
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;">
-          <div class="stat-card stat-blue">
-            <div class="stat-label">Total Jenis Barang</div>
-            <div class="stat-value" id="gudang-stat-items">—</div>
-          </div>
-          <div class="stat-card stat-green">
-            <div class="stat-label">Total Unit Tersedia</div>
-            <div class="stat-value" id="gudang-stat-total">—</div>
-          </div>
-          <div class="stat-card stat-red">
-            <div class="stat-label">Stok Kritis (< 20)</div>
-            <div class="stat-value" id="gudang-stat-low">—</div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="inv-header">
-            <div>
-              <div class="card-title"><i class="fas fa-boxes-stacked"></i> Daftar Inventori Logistik</div>
-              <div class="card-sub">Klik + atau − untuk update stok secara langsung</div>
-            </div>
-          </div>
-          <div style="overflow-x:auto;">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Nama Barang</th>
-                  <th>Posko</th>
-                  <th>Stok</th>
-                  <th>Satuan</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody id="inv-body">
-                <tr><td colspan="5" class="empty-row">Memuat inventori...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-    </div><!-- /tab-panels -->
-  </main>
-</div>
-
-<!-- ==================== TOAST ==================== -->
-<div id="toast-container"></div>
-
-<!-- ==================== PRINT AREA ==================== -->
-<div id="print-report-area">
-  <div style="text-align:center;margin-bottom:30px;border-bottom:2px solid black;padding-bottom:20px;">
-    <h2 style="margin:0;">BPBD PROVINSI SUMATERA UTARA</h2>
-    <h4 style="margin:8px 0 4px;">Laporan Manajemen Logistik Pasca Bencana</h4>
-    <p style="margin:0;font-size:13px;">Dicetak pada: <span id="print-date"></span></p>
-    <p style="margin:2px 0 0;font-size:12px;color:#555;">SIM Logistik Bencana v2.0</p>
-  </div>
-
-  <div style="margin-bottom:24px;">
-    <h4>1. Status Inventori Logistik</h4>
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-      <thead>
-        <tr style="background:#f0f0f0;">
-          <th style="border:1px solid #ccc;padding:8px;text-align:left;">Nama Barang</th>
-          <th style="border:1px solid #ccc;padding:8px;text-align:left;">Posko</th>
-          <th style="border:1px solid #ccc;padding:8px;text-align:right;">Stok</th>
-          <th style="border:1px solid #ccc;padding:8px;text-align:left;">Satuan</th>
-        </tr>
-      </thead>
-      <tbody id="print-inv-body"></tbody>
-    </table>
-  </div>
-
-  <div style="margin-bottom:24px;">
-    <h4>2. Daftar Posko Pengungsian</h4>
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-      <thead>
-        <tr style="background:#f0f0f0;">
-          <th style="border:1px solid #ccc;padding:8px;text-align:left;">ID</th>
-          <th style="border:1px solid #ccc;padding:8px;text-align:left;">Nama Lokasi</th>
-          <th style="border:1px solid #ccc;padding:8px;text-align:left;">Koordinat</th>
-        </tr>
-      </thead>
-      <tbody id="print-site-body"></tbody>
-    </table>
-  </div>
-
-  <div style="margin-bottom:24px;">
-    <h4>3. Kondisi Aksesibilitas Jalan</h4>
-    <p id="print-route-info" style="font-size:13px;color:#444;margin-bottom:10px;"></p>
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-      <thead>
-        <tr style="background:#f0f0f0;">
-          <th style="border:1px solid #ccc;padding:8px;text-align:left;">Lokasi Jalan Rusak</th>
-          <th style="border:1px solid #ccc;padding:8px;text-align:left;">Koordinat</th>
-          <th style="border:1px solid #ccc;padding:8px;text-align:left;">Status</th>
-        </tr>
-      </thead>
-      <tbody id="print-dmg-body"></tbody>
-    </table>
-  </div>
-
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:60px;text-align:center;">
-    <div>Mengetahui,<br><br><br><br><u>Kepala Logistik BPBD</u></div>
-    <div>Medan, <span id="sign-date"></span><br><br><br><br><u>Administrator Sistem</u></div>
-  </div>
-</div>
-
-<!-- Scripts -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="supabase_config.js"></script>
-<script src="models.js"></script>
-<script src="algorithm.js"></script>
-<script src="app.js"></script>
-
-<script>
-  // Clock
-  function updateClock() {
-    const el = document.getElementById('topbar-time');
-    if (el) el.textContent = new Date().toLocaleTimeString('id-ID');
-  }
-  setInterval(updateClock, 1000);
-  updateClock();
-
-  // Mobile menu toggle
-  function toggleMobileMenu() {
-    const sidebar = document.querySelector('.sidebar');
-    const overlay = document.getElementById('sidebar-overlay');
-    sidebar.classList.toggle('sidebar-open');
-    overlay.classList.toggle('active');
-  }
-
-  // Close mobile menu when clicking a nav item
-  document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (window.innerWidth <= 768) {
-          const sidebar = document.querySelector('.sidebar');
-          const overlay = document.getElementById('sidebar-overlay');
-          sidebar.classList.remove('sidebar-open');
-          overlay.classList.remove('active');
+      /* ===== PRINT ===== */
+      @media print {
+        body * {
+          visibility: hidden;
         }
+        #print-report-area,
+        #print-report-area * {
+          visibility: visible;
+        }
+        #print-report-area {
+          display: block !important;
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 100%;
+          background: white;
+          color: black;
+          padding: 40px;
+        }
+      }
+      #print-report-area {
+        display: none;
+      }
+
+      /* ===== INFO BOX ===== */
+      .info-box {
+        background: var(--primary-dim);
+        border: 1px solid rgba(59, 130, 246, 0.3);
+        border-radius: var(--radius-sm);
+        padding: 10px 14px;
+        font-size: 12px;
+        color: var(--text2);
+      }
+      .info-box strong {
+        color: var(--primary);
+      }
+
+      /* ===== LEAFLET DARK ===== */
+      .leaflet-container {
+        background: #1a2035 !important;
+      }
+      .leaflet-popup-content-wrapper {
+        background: #1e2840;
+        border: 1px solid var(--border);
+        color: var(--text);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+      }
+      .leaflet-popup-tip {
+        background: #1e2840;
+      }
+      .leaflet-control-zoom a {
+        background: var(--surface2) !important;
+        color: var(--text) !important;
+        border-color: var(--border) !important;
+      }
+      .leaflet-control-zoom a:hover {
+        background: var(--primary) !important;
+        color: white !important;
+      }
+      .leaflet-control-attribution {
+        background: rgba(26, 32, 53, 0.8) !important;
+        color: var(--text3) !important;
+      }
+
+      /* ===== RESPONSIVE ===== */
+      @media (max-width: 1200px) {
+        :root {
+          --sidebar-w: 220px;
+        }
+        .stats-row {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .grid-3 {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      @media (max-width: 992px) {
+        :root {
+          --sidebar-w: 200px;
+        }
+        .stats-row {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .grid-2 {
+          grid-template-columns: 1fr;
+        }
+        .grid-3 {
+          grid-template-columns: 1fr;
+        }
+        .topbar {
+          padding: 0 16px;
+        }
+        .tab-content {
+          padding: 16px;
+        }
+        .page-header {
+          flex-direction: column;
+          gap: 12px;
+        }
+      }
+
+      @media (max-width: 768px) {
+        html,
+        body {
+          overflow: auto;
+        }
+
+        /* Login */
+        #login-overlay {
+          flex-direction: column;
+        }
+        .login-visual {
+          display: none;
+        }
+        .login-form-panel {
+          width: 100%;
+          padding: 32px 24px;
+          justify-content: flex-start;
+          padding-top: 60px;
+        }
+        .login-visual-stats {
+          gap: 20px;
+        }
+        .login-stat-num {
+          font-size: 22px;
+        }
+
+        /* App Layout */
+        #app-layout {
+          flex-direction: column;
+        }
+        .sidebar {
+          width: 100%;
+          height: auto;
+          max-height: 50vh;
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          z-index: 1000;
+          transform: translateY(-100%);
+          transition: transform 0.3s ease;
+        }
+        .sidebar.sidebar-open {
+          transform: translateY(0);
+        }
+        .sidebar-header {
+          padding: 12px 16px;
+        }
+        .sidebar-nav {
+          padding: 8px 12px;
+        }
+        .sidebar-footer {
+          padding: 8px 12px;
+        }
+
+        /* Mobile menu toggle */
+        .mobile-menu-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 40px;
+          height: 40px;
+          background: var(--surface2);
+          border: 1px solid var(--border);
+          border-radius: 8px;
+          color: var(--text);
+          font-size: 18px;
+          cursor: pointer;
+        }
+
+        /* Map Layout */
+        .map-layout {
+          flex-direction: column;
+        }
+        .map-sidebar {
+          width: 100%;
+          height: auto;
+          max-height: 40vh;
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+          position: relative;
+        }
+        .map-sidebar-body {
+          padding: 12px;
+        }
+        #map {
+          height: 60vh;
+        }
+        .map-legend {
+          bottom: 10px;
+          right: 10px;
+          padding: 8px 10px;
+        }
+
+        /* Stats */
+        .stats-row {
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        .stat-card {
+          padding: 12px;
+        }
+        .stat-value {
+          font-size: 22px;
+        }
+
+        /* Cards */
+        .card {
+          padding: 16px;
+        }
+        .card-header {
+          flex-direction: column;
+          gap: 8px;
+          align-items: flex-start;
+        }
+
+        /* Forms */
+        .field-row {
+          grid-template-columns: 1fr;
+        }
+        .tab-content {
+          padding: 16px;
+        }
+
+        /* Tables */
+        .data-table {
+          display: block;
+          overflow-x: auto;
+        }
+        .tab-content {
+          overflow-x: hidden;
+        }
+
+        /* Topbar */
+        .topbar-title {
+          font-size: 13px;
+        }
+        .topbar {
+          height: auto;
+          padding: 10px 16px;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        /* Toast */
+        #toast-container {
+          bottom: 16px;
+          right: 16px;
+          left: 16px;
+          align-items: stretch;
+        }
+        .toast-item {
+          max-width: 100%;
+        }
+
+        /* Route instructions */
+        #route-instructions {
+          max-height: 200px;
+        }
+
+        /* Gudang & Lapangan grids */
+        .tab-content#tab-gudang .stat-card,
+        .tab-content#tab-lapangan .card {
+          margin-bottom: 12px;
+        }
+      }
+
+      @media (max-width: 576px) {
+        .login-form-panel {
+          padding: 24px 16px;
+          padding-top: 48px;
+        }
+        .login-heading {
+          font-size: 22px;
+        }
+        .stats-row {
+          grid-template-columns: 1fr;
+        }
+        .stat-card {
+          padding: 14px;
+        }
+        .map-sidebar {
+          max-height: 50vh;
+        }
+        #map {
+          height: 50vh;
+        }
+        .page-title {
+          font-size: 18px;
+        }
+        .topbar-title {
+          font-size: 12px;
+        }
+        .db-status-badge {
+          font-size: 9px;
+          padding: 2px 6px;
+        }
+        .tab-content {
+          padding: 12px;
+        }
+        .btn-primary,
+        .btn-danger,
+        .btn-warning,
+        .btn-success {
+          padding: 8px 14px;
+          font-size: 12px;
+        }
+        .sidebar-logo-title {
+          font-size: 11px;
+        }
+        .user-name {
+          font-size: 11px;
+        }
+
+        /* Grid adjustments for mobile */
+        .grid-2,
+        .grid-3 {
+          grid-template-columns: 1fr;
+        }
+        .tab-content#tab-lapangan
+          > div[style*="grid-template-columns:1fr 1fr"] {
+          grid-template-columns: 1fr !important;
+        }
+
+        /* Inline grid styles in tabs */
+        .tab-content > div[style*="grid-template-columns:repeat(3,1fr)"] {
+          grid-template-columns: 1fr !important;
+        }
+        .tab-content > div[style*="grid-template-columns:1fr 1fr"] {
+          grid-template-columns: 1fr !important;
+        }
+
+        /* Route options scroll */
+        .route-options {
+          max-height: 200px;
+          overflow-y: auto;
+        }
+
+        /* Instructions list */
+        .instructions-list {
+          max-height: 150px;
+          overflow-y: auto;
+        }
+
+        /* Map legend responsive */
+        .map-legend {
+          font-size: 10px;
+        }
+        .legend-item {
+          font-size: 10px;
+          margin-bottom: 2px;
+        }
+        .legend-dot {
+          width: 8px;
+          height: 8px;
+        }
+
+        /* Nav buttons touch target */
+        .nav-btn {
+          padding: 12px;
+          min-height: 44px;
+        }
+        .btn-sidebar-action,
+        .btn-logout {
+          padding: 12px;
+          min-height: 44px;
+        }
+
+        /* Toast on mobile */
+        .toast-item {
+          padding: 10px 12px;
+          font-size: 12px;
+        }
+      }
+
+      @media (max-width: 400px) {
+        .login-form-panel {
+          padding: 32px 12px;
+          padding-top: 40px;
+        }
+        .login-heading {
+          font-size: 20px;
+        }
+        .topbar-title {
+          display: none;
+        }
+        .topbar {
+          justify-content: flex-end;
+        }
+        .map-sidebar-title {
+          font-size: 12px;
+        }
+        .route-badge {
+          font-size: 10px;
+          padding: 3px 8px;
+        }
+      }
+
+      /* Mobile menu button (hidden by default) */
+      .mobile-menu-btn {
+        display: none;
+      }
+
+      /* Overlay for mobile sidebar */
+      .sidebar-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 999;
+      }
+      .sidebar-overlay.active {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ==================== LOADING ==================== -->
+    <div id="loading-overlay">
+      <div class="loading-logo"><i class="fas fa-shield-halved"></i></div>
+      <div class="loading-spinner"></div>
+      <div id="loading-text">Menghubungkan ke database...</div>
+    </div>
+
+    <!-- ==================== LOGIN ==================== -->
+    <div id="login-overlay">
+      <!-- Left: Visual -->
+      <div class="login-visual">
+        <div class="login-visual-bg"></div>
+        <div class="login-visual-overlay"></div>
+        <div class="login-visual-content">
+          <div class="login-visual-badge">
+            <span><i class="fas fa-shield-halved"></i></span> BPBD Provinsi
+            Sumatera Utara
+          </div>
+          <div class="login-visual-title">
+            Sistem Informasi<br />Manajemen Logistik<br />Bencana
+          </div>
+          <div class="login-visual-sub">
+            Platform terintegrasi untuk koordinasi distribusi bantuan,
+            monitoring kondisi jalan, dan optimasi jalur pengiriman menggunakan
+            algoritma Dijkstra.
+          </div>
+          <div class="login-visual-stats">
+            <div class="login-stat">
+              <div class="login-stat-num">24/7</div>
+              <div class="login-stat-label">Monitoring Aktif</div>
+            </div>
+            <div class="login-stat">
+              <div class="login-stat-num">Dijkstra</div>
+              <div class="login-stat-label">Routing Engine</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Form -->
+      <div class="login-form-panel">
+        <div class="login-form-logo">
+          <div class="login-form-logo-icon">
+            <i class="fas fa-shield-halved"></i>
+          </div>
+          <div class="login-form-logo-text">
+            <div class="login-form-logo-title">SIM Logistik Bencana</div>
+            <div class="login-form-logo-sub">BPBD Provinsi Sumatera Utara</div>
+          </div>
+        </div>
+
+        <div class="login-heading">Selamat Datang</div>
+        <div class="login-subheading">
+          Masuk ke dashboard manajemen logistik bencana
+        </div>
+
+        <form id="main-login-form" onsubmit="controller.handleLogin(event)">
+          <div class="form-group login-form-card">
+            <label class="form-label">Role Pengguna</label>
+            <select id="login-role" class="form-control" required>
+              <option value="" disabled selected>Pilih role Anda...</option>
+              <option value="Administrator">
+                <i class="fas fa-user-gear"></i> Administrator
+              </option>
+              <option value="Koordinator">
+                <i class="fas fa-map"></i> Koordinator Logistik
+              </option>
+              <option value="Petugas Lapangan">
+                <i class="fas fa-clipboard-list"></i> Petugas Lapangan
+              </option>
+              <option value="Petugas Gudang">
+                <i class="fas fa-boxes-stacked"></i> Petugas Gudang
+              </option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Password Sistem</label>
+            <input
+              type="password"
+              id="login-pass"
+              class="form-control"
+              placeholder="Masukkan password..."
+              required
+            />
+            <div style="font-size: 11px; color: var(--text3); margin-top: 5px">
+              Password default:
+              <code
+                style="
+                  background: var(--surface2);
+                  padding: 1px 5px;
+                  border-radius: 4px;
+                  color: var(--warning);
+                "
+                >123</code
+              >
+            </div>
+          </div>
+
+          <button type="submit" class="btn-login">MASUK KE DASHBOARD →</button>
+        </form>
+
+        <div class="login-divider">opsi lainnya</div>
+
+        <button
+          class="change-pass-toggle"
+          onclick="
+            document
+              .getElementById('change-pass-section')
+              .classList.toggle('d-none')
+          "
+        >
+          <i class="fas fa-gear"></i> Ganti Password Sistem
+        </button>
+
+        <div
+          id="change-pass-section"
+          class="d-none change-pass-section"
+          style="margin-top: 12px"
+        >
+          <div class="form-group" style="margin-bottom: 10px">
+            <label class="form-label">Password Lama</label>
+            <input
+              type="password"
+              id="pass-old"
+              class="form-control"
+              placeholder="Masukkan password lama..."
+            />
+          </div>
+          <div class="form-group" style="margin-bottom: 12px">
+            <label class="form-label">Password Baru (min. 3 karakter)</label>
+            <input
+              type="password"
+              id="pass-new"
+              class="form-control"
+              placeholder="Masukkan password baru..."
+            />
+          </div>
+          <button
+            class="btn-primary btn-full"
+            onclick="controller.handleChangePassword()"
+            type="button"
+          >
+            Simpan Password Baru
+          </button>
+        </div>
+
+        <div class="login-footer">
+          © 2025 BPBD Provinsi Sumatera Utara<br />
+          Sistem Informasi Manajemen Logistik Bencana v2.0
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar Overlay for mobile -->
+    <div
+      class="sidebar-overlay"
+      id="sidebar-overlay"
+      onclick="toggleMobileMenu()"
+    ></div>
+
+    <!-- ==================== APP LAYOUT ==================== -->
+    <div id="app-layout" class="hidden">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div class="sidebar-logo">
+            <div class="sidebar-logo-icon">
+              <i class="fas fa-shield-halved"></i>
+            </div>
+            <div>
+              <div class="sidebar-logo-title">
+                SIM Logistik<br />Bencana Sumut
+              </div>
+            </div>
+          </div>
+          <div class="user-badge">
+            <div class="user-avatar"><i class="fas fa-user"></i></div>
+            <div>
+              <div class="user-name" id="user-role-display">Administrator</div>
+              <div class="user-role">Aktif</div>
+            </div>
+          </div>
+        </div>
+
+        <nav class="sidebar-nav">
+          <div class="nav-section-label">Menu Utama</div>
+
+          <div class="sidebar-nav-item" id="nav-koordinator">
+            <button
+              class="nav-btn active"
+              data-tab="koordinator"
+              onclick="showTab('koordinator')"
+            >
+              <span class="nav-icon"
+                ><i class="fas fa-map-location-dot"></i
+              ></span>
+              Peta & Rute Aman
+            </button>
+          </div>
+
+          <div class="sidebar-nav-item" id="nav-admin">
+            <button class="nav-btn" data-tab="admin" onclick="showTab('admin')">
+              <span class="nav-icon"><i class="fas fa-gear"></i></span>
+              Administrator
+            </button>
+          </div>
+
+          <div class="sidebar-nav-item" id="nav-lapangan">
+            <button
+              class="nav-btn"
+              data-tab="lapangan"
+              onclick="showTab('lapangan')"
+            >
+              <span class="nav-icon"
+                ><i class="fas fa-clipboard-check"></i
+              ></span>
+              Petugas Lapangan
+            </button>
+          </div>
+
+          <div class="sidebar-nav-item" id="nav-gudang">
+            <button
+              class="nav-btn"
+              data-tab="gudang"
+              onclick="showTab('gudang')"
+            >
+              <span class="nav-icon"><i class="fas fa-boxes-stacked"></i></span>
+              Petugas Gudang
+            </button>
+          </div>
+
+          <div style="margin-top: 16px">
+            <div class="nav-section-label">Status Sistem</div>
+            <div style="padding: 8px">
+              <span class="db-status-badge status-offline db-status-badge"
+                >● Menghubungkan...</span
+              >
+            </div>
+          </div>
+        </nav>
+
+        <div class="sidebar-footer">
+          <button
+            class="btn-sidebar-action"
+            onclick="controller.prepareReport()"
+          >
+            <i class="fas fa-print"></i> Cetak Laporan RF-006
+          </button>
+          <button class="btn-sidebar-action" onclick="controller.syncData()">
+            <i class="fas fa-arrows-rotate"></i> Sinkronisasi Data
+          </button>
+          <button class="btn-logout" onclick="controller.handleLogout()">
+            <i class="fas fa-right-from-bracket"></i> Keluar
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main-content">
+        <div class="topbar">
+          <button
+            class="mobile-menu-btn"
+            onclick="toggleMobileMenu()"
+            aria-label="Toggle menu"
+          >
+            <i class="fas fa-bars"></i>
+          </button>
+          <span class="topbar-title"
+            >Dashboard Monitoring Bencana — Sumatera Utara</span
+          >
+          <div class="topbar-right">
+            <span class="db-status-badge status-offline db-status-badge"
+              >● Offline</span
+            >
+            <span
+              style="color: var(--text3); font-size: 12px"
+              id="topbar-time"
+            ></span>
+          </div>
+        </div>
+
+        <div class="tab-panels">
+          <!-- ========== TAB: KOORDINATOR (MAP) ========== -->
+          <div class="tab-content active" id="tab-koordinator">
+            <div class="map-layout">
+              <!-- Map Sidebar -->
+              <div class="map-sidebar">
+                <div class="map-sidebar-header">
+                  <div class="map-sidebar-title">
+                    <i class="fas fa-route"></i> Kalkulator Rute Aman
+                  </div>
+                  <div
+                    style="
+                      font-size: 11px;
+                      color: var(--text3);
+                      margin-top: 2px;
+                    "
+                  >
+                    Algoritma Dijkstra + ORS API
+                  </div>
+                </div>
+                <div class="map-sidebar-body">
+                  <!-- Destination selector -->
+                  <div>
+                    <div class="route-select-label">Tujuan Distribusi</div>
+                    <select id="dest-select">
+                      <option value="">Pilih posko tujuan...</option>
+                    </select>
+                  </div>
+
+                  <button
+                    class="btn-calc-route"
+                    onclick="controller.calculateSafeRoute()"
+                  >
+                    <i class="fas fa-magnifying-glass-location"></i> Cari Rute
+                    Aman
+                  </button>
+
+                  <!-- Route Result -->
+                  <div
+                    id="route-info"
+                    style="color: var(--text3); font-size: 12px"
+                  >
+                    Pilih posko tujuan untuk menghitung rute optimal.
+                  </div>
+
+                  <!-- Turn by turn -->
+                  <div id="route-instructions"></div>
+
+                  <!-- Legend -->
+                  <div
+                    style="
+                      border-top: 1px solid var(--border);
+                      padding-top: 12px;
+                    "
+                  >
+                    <div class="route-select-label">Keterangan Peta</div>
+                    <div
+                      style="display: flex; flex-direction: column; gap: 4px"
+                    >
+                      <div class="legend-item">
+                        <div
+                          class="legend-dot"
+                          style="background: #22c55e"
+                        ></div>
+                        Rute Aman
+                      </div>
+                      <div class="legend-item">
+                        <div
+                          class="legend-dot"
+                          style="background: #f59e0b"
+                        ></div>
+                        Rute Relay
+                      </div>
+                      <div class="legend-item">
+                        <div
+                          class="legend-dot"
+                          style="background: #ef4444"
+                        ></div>
+                        Rute Darurat / Jalan Rusak
+                      </div>
+                      <div class="legend-item">
+                        <div
+                          class="legend-dot"
+                          style="background: #3b82f6"
+                        ></div>
+                        Gudang Utama (MDN)
+                      </div>
+                      <div class="legend-item">
+                        <div
+                          class="legend-dot"
+                          style="background: #0891b2"
+                        ></div>
+                        Posko Pengungsian
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Map -->
+              <div class="map-wrapper">
+                <div id="map"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== TAB: ADMINISTRATOR ========== -->
+          <div class="tab-content" id="tab-admin">
+            <div class="page-header">
+              <div>
+                <div class="page-title">
+                  <i class="fas fa-gear"></i> Panel Administrator
+                </div>
+                <div class="page-sub">
+                  Kelola posko, koneksi jalan, dan laporan kerusakan
+                  infrastruktur
+                </div>
+              </div>
+            </div>
+
+            <!-- Stats -->
+            <div class="stats-row">
+              <div class="stat-card stat-blue">
+                <div class="stat-label">Total Posko</div>
+                <div class="stat-value" id="stat-sites">—</div>
+                <div class="stat-sub">lokasi terdaftar</div>
+              </div>
+              <div class="stat-card stat-green">
+                <div class="stat-label">Jalur Aktif</div>
+                <div class="stat-value" id="stat-edges">—</div>
+                <div class="stat-sub">segmen jalan</div>
+              </div>
+              <div class="stat-card stat-red">
+                <div class="stat-label">Jalan Rusak</div>
+                <div class="stat-value" id="stat-damage">—</div>
+                <div class="stat-sub">titik kerusakan</div>
+              </div>
+              <div class="stat-card stat-yellow">
+                <div class="stat-label">Item Inventori</div>
+                <div class="stat-value" id="stat-inv">—</div>
+                <div class="stat-sub">jenis barang</div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <!-- Tambah Posko -->
+              <div>
+                <div class="card" style="margin-bottom: 16px">
+                  <div class="card-header">
+                    <div>
+                      <div class="card-title">
+                        <i class="fas fa-location-dot"></i> Tambah Posko Baru
+                      </div>
+                      <div class="card-sub">
+                        Daftarkan lokasi posko pengungsian
+                      </div>
+                    </div>
+                  </div>
+                  <form onsubmit="controller.handleAddSite(event)">
+                    <div class="field">
+                      <div class="field-label">Nama Posko *</div>
+                      <input
+                        id="adm-name"
+                        class="field-input"
+                        placeholder="cth: Posko Kabanjahe"
+                        required
+                      />
+                    </div>
+                    <div class="field">
+                      <div class="field-label">Koordinat GPS *</div>
+                      <div class="field-row">
+                        <input
+                          id="adm-lat-manual"
+                          class="field-input"
+                          placeholder="Latitude (cth: 3.595)"
+                          step="any"
+                          required
+                        />
+                        <input
+                          id="adm-lng-manual"
+                          class="field-input"
+                          placeholder="Longitude (cth: 98.672)"
+                          step="any"
+                          required
+                        />
+                      </div>
+                      <div class="field-hint">
+                        Gunakan Google Maps untuk mendapatkan koordinat
+                      </div>
+                    </div>
+                    <div class="field">
+                      <div class="field-label">Hubungkan ke Node</div>
+                      <select id="adm-connect-to" class="field-input">
+                        <option value="MDN">Gudang Utama (MDN)</option>
+                      </select>
+                      <div class="field-hint">
+                        Jarak akan dihitung otomatis berdasarkan koordinat
+                      </div>
+                    </div>
+                    <button class="btn-primary btn-full" type="submit">
+                      <i class="fas fa-save"></i> Simpan Posko
+                    </button>
+                  </form>
+                </div>
+
+                <!-- Daftar Posko -->
+                <div class="card">
+                  <div class="card-header">
+                    <div class="card-title">
+                      <i class="fas fa-list"></i> Daftar Posko Terdaftar
+                    </div>
+                  </div>
+                  <div
+                    style="
+                      overflow-x: auto;
+                      max-height: 280px;
+                      overflow-y: auto;
+                    "
+                  >
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Nama Posko</th>
+                          <th>Koordinat</th>
+                          <th>Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody id="site-list-body">
+                        <tr>
+                          <td colspan="3" class="empty-row">Memuat data...</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tandai Jalan Rusak -->
+              <div>
+                <div class="damage-zone" style="margin-bottom: 16px">
+                  <div class="damage-zone-title">
+                    <i class="fas fa-triangle-exclamation"></i> Tandai Jalan
+                    Rusak
+                  </div>
+                  <form onsubmit="controller.handleMarkDamage(event)">
+                    <div class="field">
+                      <div class="field-label">Nama Jalan / Lokasi</div>
+                      <input
+                        id="dmg-street"
+                        class="field-input"
+                        placeholder="cth: Jalan Medan-Berastagi KM 45"
+                      />
+                    </div>
+                    <div class="field">
+                      <div class="field-label">Koordinat Titik Kerusakan *</div>
+                      <div class="field-row">
+                        <input
+                          id="dmg-lat-manual"
+                          class="field-input"
+                          placeholder="Latitude"
+                          step="any"
+                          required
+                        />
+                        <input
+                          id="dmg-lng-manual"
+                          class="field-input"
+                          placeholder="Longitude"
+                          step="any"
+                          required
+                        />
+                      </div>
+                      <div class="field-hint">
+                        <i class="fas fa-circle-info"></i> Sistem akan otomatis
+                        menghindari rute melewati titik ini
+                      </div>
+                    </div>
+                    <button class="btn-danger btn-full" type="submit">
+                      <i class="fas fa-road-barrier"></i> Tandai sebagai Rusak
+                    </button>
+                  </form>
+                </div>
+
+                <!-- Daftar Kerusakan -->
+                <div
+                  class="card"
+                  style="border: 1px solid rgba(239, 68, 68, 0.3)"
+                >
+                  <div class="card-header">
+                    <div class="card-title" style="color: var(--danger)">
+                      <i class="fas fa-road-barrier"></i> Daftar Titik Kerusakan
+                      Aktif
+                    </div>
+                  </div>
+                  <div
+                    style="
+                      overflow-x: auto;
+                      max-height: 280px;
+                      overflow-y: auto;
+                    "
+                  >
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Lokasi Jalan</th>
+                          <th>Koordinat</th>
+                          <th>Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody id="damage-list-body">
+                        <tr>
+                          <td colspan="3" class="empty-row">
+                            <i class="fas fa-check-circle"></i> Tidak ada
+                            kerusakan aktif
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== TAB: PETUGAS LAPANGAN ========== -->
+          <div class="tab-content" id="tab-lapangan">
+            <div class="page-header">
+              <div>
+                <div class="page-title">
+                  <i class="fas fa-clipboard-list"></i> Petugas Lapangan
+                </div>
+                <div class="page-sub">
+                  Laporkan kebutuhan logistik dari posko pengungsian
+                </div>
+              </div>
+            </div>
+
+            <div
+              style="
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 20px;
+                align-items: start;
+              "
+            >
+              <!-- Form Laporan -->
+              <div class="card field-report-card">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">
+                      <i class="fas fa-paper-plane"></i> Formulir Laporan
+                      Kebutuhan
+                    </div>
+                    <div class="card-sub">
+                      Data akan langsung masuk ke sistem inventori
+                    </div>
+                  </div>
+                </div>
+                <form onsubmit="controller.handleFieldReport(event)">
+                  <div class="field">
+                    <div class="field-label">Posko Pengungsian *</div>
+                    <select id="req-site" class="field-input" required>
+                      <option value="">Pilih posko Anda...</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <div class="field-label">Nama Barang yang Dibutuhkan *</div>
+                    <input
+                      id="req-item"
+                      class="field-input"
+                      placeholder="cth: Selimut, Sembako, Obat-obatan..."
+                      required
+                    />
+                  </div>
+                  <div class="field">
+                    <div class="field-label">Jumlah</div>
+                    <input
+                      id="req-qty"
+                      type="number"
+                      class="field-input"
+                      placeholder="cth: 100"
+                      min="1"
+                    />
+                  </div>
+                  <div class="field">
+                    <div class="field-label">
+                      Keterangan Tambahan (Opsional)
+                    </div>
+                    <input
+                      id="req-notes"
+                      class="field-input"
+                      placeholder="Prioritas tinggi, kondisi darurat, dll..."
+                    />
+                  </div>
+                  <button class="btn-warning btn-full" type="submit">
+                    <i class="fas fa-paper-plane"></i> Kirim Laporan Kebutuhan
+                  </button>
+                </form>
+              </div>
+
+              <!-- Info Panduan -->
+              <div>
+                <div class="card" style="margin-bottom: 14px">
+                  <div class="card-title" style="margin-bottom: 12px">
+                    <i class="fas fa-book-open"></i> Panduan Pelaporan
+                  </div>
+                  <div
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      gap: 10px;
+                      font-size: 13px;
+                      color: var(--text2);
+                    "
+                  >
+                    <div style="display: flex; gap: 10px">
+                      <span style="color: var(--primary)">1.</span
+                      ><span>Pilih posko tempat Anda bertugas</span>
+                    </div>
+                    <div style="display: flex; gap: 10px">
+                      <span style="color: var(--primary)">2.</span
+                      ><span
+                        >Masukkan nama barang yang dibutuhkan dengan jelas</span
+                      >
+                    </div>
+                    <div style="display: flex; gap: 10px">
+                      <span style="color: var(--primary)">3.</span
+                      ><span>Isi jumlah kebutuhan (estimasi)</span>
+                    </div>
+                    <div style="display: flex; gap: 10px">
+                      <span style="color: var(--primary)">4.</span
+                      ><span
+                        >Klik "Kirim Laporan" — data langsung masuk ke
+                        sistem</span
+                      >
+                    </div>
+                  </div>
+                </div>
+                <div class="info-box">
+                  <strong><i class="fas fa-circle-info"></i> Informasi:</strong>
+                  Laporan kebutuhan yang dikirim akan otomatis muncul di panel
+                  Petugas Gudang untuk ditindaklanjuti. Koordinator akan
+                  mengkalkulasi rute pengiriman terbaik.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== TAB: PETUGAS GUDANG ========== -->
+          <div class="tab-content" id="tab-gudang">
+            <div class="page-header">
+              <div>
+                <div class="page-title">
+                  <i class="fas fa-boxes-stacked"></i> Petugas Gudang
+                </div>
+                <div class="page-sub">
+                  Manajemen stok logistik dan distribusi bantuan
+                </div>
+              </div>
+            </div>
+
+            <!-- Gudang stats -->
+            <div
+              style="
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 12px;
+                margin-bottom: 20px;
+              "
+            >
+              <div class="stat-card stat-blue">
+                <div class="stat-label">Total Jenis Barang</div>
+                <div class="stat-value" id="gudang-stat-items">—</div>
+              </div>
+              <div class="stat-card stat-green">
+                <div class="stat-label">Total Unit Tersedia</div>
+                <div class="stat-value" id="gudang-stat-total">—</div>
+              </div>
+              <div class="stat-card stat-red">
+                <div class="stat-label">Stok Kritis (< 20)</div>
+                <div class="stat-value" id="gudang-stat-low">—</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="inv-header">
+                <div>
+                  <div class="card-title">
+                    <i class="fas fa-boxes-stacked"></i> Daftar Inventori
+                    Logistik
+                  </div>
+                  <div class="card-sub">
+                    Klik + atau − untuk update stok secara langsung
+                  </div>
+                </div>
+              </div>
+              <div style="overflow-x: auto">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Nama Barang</th>
+                      <th>Posko</th>
+                      <th>Stok</th>
+                      <th>Satuan</th>
+                      <th>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="inv-body">
+                    <tr>
+                      <td colspan="5" class="empty-row">Memuat inventori...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- /tab-panels -->
+      </main>
+    </div>
+
+    <!-- ==================== TOAST ==================== -->
+    <div id="toast-container"></div>
+
+    <!-- ==================== PRINT AREA ==================== -->
+    <div id="print-report-area">
+      <div
+        style="
+          text-align: center;
+          margin-bottom: 30px;
+          border-bottom: 2px solid black;
+          padding-bottom: 20px;
+        "
+      >
+        <h2 style="margin: 0">BPBD PROVINSI SUMATERA UTARA</h2>
+        <h4 style="margin: 8px 0 4px">
+          Laporan Manajemen Logistik Pasca Bencana
+        </h4>
+        <p style="margin: 0; font-size: 13px">
+          Dicetak pada: <span id="print-date"></span>
+        </p>
+        <p style="margin: 2px 0 0; font-size: 12px; color: #555">
+          SIM Logistik Bencana v2.0
+        </p>
+      </div>
+
+      <div style="margin-bottom: 24px">
+        <h4>1. Status Inventori Logistik</h4>
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px">
+          <thead>
+            <tr style="background: #f0f0f0">
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: left"
+              >
+                Nama Barang
+              </th>
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: left"
+              >
+                Posko
+              </th>
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: right"
+              >
+                Stok
+              </th>
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: left"
+              >
+                Satuan
+              </th>
+            </tr>
+          </thead>
+          <tbody id="print-inv-body"></tbody>
+        </table>
+      </div>
+
+      <div style="margin-bottom: 24px">
+        <h4>2. Daftar Posko Pengungsian</h4>
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px">
+          <thead>
+            <tr style="background: #f0f0f0">
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: left"
+              >
+                ID
+              </th>
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: left"
+              >
+                Nama Lokasi
+              </th>
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: left"
+              >
+                Koordinat
+              </th>
+            </tr>
+          </thead>
+          <tbody id="print-site-body"></tbody>
+        </table>
+      </div>
+
+      <div style="margin-bottom: 24px">
+        <h4>3. Kondisi Aksesibilitas Jalan</h4>
+        <p
+          id="print-route-info"
+          style="font-size: 13px; color: #444; margin-bottom: 10px"
+        ></p>
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px">
+          <thead>
+            <tr style="background: #f0f0f0">
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: left"
+              >
+                Lokasi Jalan Rusak
+              </th>
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: left"
+              >
+                Koordinat
+              </th>
+              <th
+                style="border: 1px solid #ccc; padding: 8px; text-align: left"
+              >
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody id="print-dmg-body"></tbody>
+        </table>
+      </div>
+
+      <div
+        style="
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 40px;
+          margin-top: 60px;
+          text-align: center;
+        "
+      >
+        <div>
+          Mengetahui,<br /><br /><br /><br /><u>Kepala Logistik BPBD</u>
+        </div>
+        <div>
+          Medan, <span id="sign-date"></span><br /><br /><br /><br /><u
+            >Administrator Sistem</u
+          >
+        </div>
+      </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="supabase_config.js"></script>
+    <script src="models.js"></script>
+    <script src="algorithm.js"></script>
+    <script src="app.js"></script>
+
+    <script>
+      // Clock
+      function updateClock() {
+        const el = document.getElementById("topbar-time");
+        if (el) el.textContent = new Date().toLocaleTimeString("id-ID");
+      }
+      setInterval(updateClock, 1000);
+      updateClock();
+
+      // Mobile menu toggle
+      function toggleMobileMenu() {
+        const sidebar = document.querySelector(".sidebar");
+        const overlay = document.getElementById("sidebar-overlay");
+        sidebar.classList.toggle("sidebar-open");
+        overlay.classList.toggle("active");
+      }
+
+      // Close mobile menu when clicking a nav item
+      document.addEventListener("DOMContentLoaded", () => {
+        document.querySelectorAll(".nav-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            if (window.innerWidth <= 768) {
+              const sidebar = document.querySelector(".sidebar");
+              const overlay = document.getElementById("sidebar-overlay");
+              sidebar.classList.remove("sidebar-open");
+              overlay.classList.remove("active");
+            }
+          });
+        });
       });
-    });
-  });
 
-  // Update admin stats when renderAll is called
-  const origRenderAll = controller.renderAll?.bind(controller);
-  if (origRenderAll) {
-    controller.renderAll = function() {
-      origRenderAll();
-      // Stats
-      const ss = document.getElementById('stat-sites');
-      const se = document.getElementById('stat-edges');
-      const sd = document.getElementById('stat-damage');
-      const si = document.getElementById('stat-inv');
-      if (ss) ss.textContent = Object.keys(this.sites).length;
-      if (se) se.textContent = this.edges.length;
-      if (sd) sd.textContent = this.damagePoints.length;
-      if (si) si.textContent = this.inventory.length;
+      // Update admin stats when renderAll is called
+      const origRenderAll = controller.renderAll?.bind(controller);
+      if (origRenderAll) {
+        controller.renderAll = function () {
+          origRenderAll();
+          // Stats
+          const ss = document.getElementById("stat-sites");
+          const se = document.getElementById("stat-edges");
+          const sd = document.getElementById("stat-damage");
+          const si = document.getElementById("stat-inv");
+          if (ss) ss.textContent = Object.keys(this.sites).length;
+          if (se) se.textContent = this.edges.length;
+          if (sd) sd.textContent = this.damagePoints.length;
+          if (si) si.textContent = this.inventory.length;
 
-      // Gudang stats
-      const gi = document.getElementById('gudang-stat-items');
-      const gt = document.getElementById('gudang-stat-total');
-      const gl = document.getElementById('gudang-stat-low');
-      if (gi) gi.textContent = this.inventory.length;
-      if (gt) gt.textContent = this.inventory.reduce((s,i) => s + (i.currentStock||0), 0);
-      if (gl) gl.textContent = this.inventory.filter(i => i.currentStock < 20).length;
-    };
-  }
-</script>
-</body>
+          // Gudang stats
+          const gi = document.getElementById("gudang-stat-items");
+          const gt = document.getElementById("gudang-stat-total");
+          const gl = document.getElementById("gudang-stat-low");
+          if (gi) gi.textContent = this.inventory.length;
+          if (gt)
+            gt.textContent = this.inventory.reduce(
+              (s, i) => s + (i.currentStock || 0),
+              0,
+            );
+          if (gl)
+            gl.textContent = this.inventory.filter(
+              (i) => i.currentStock < 20,
+            ).length;
+        };
+      }
+    </script>
+  </body>
 </html>
